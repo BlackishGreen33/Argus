@@ -153,7 +153,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
     : working
       ? t("overview.refreshing")
       : refreshState === "success"
-        ? t(job?.status === "SUCCEEDED" ? "status.succeeded" : "overview.previewReady")
+        ? t(job?.status === "SUCCEEDED" ? "status.succeeded" : "status.previewReady")
         : refreshState === "error"
           ? t("overview.refreshFailed")
           : null;
@@ -304,7 +304,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                   </dl>
                   {(importStatus === "PREVIEW_READY" || importStatus === "MERGING") && (
                     <div className="import-next">
-                      <p>
+                      <p id="import-review-hint">
                         {t(
                           authPending
                             ? "components.verifyLogin"
@@ -314,7 +314,12 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                         )}
                       </p>
                       {isAdmin && (
-                        <Button onClick={merge} disabled={authPending || working} aria-busy={working}>
+                        <Button
+                          onClick={merge}
+                          disabled={authPending || working}
+                          aria-busy={working}
+                          aria-describedby="import-review-hint"
+                        >
                           {importStatus === "MERGING" ? (
                             <LoaderCircle size={16} className="spin" aria-hidden="true" />
                           ) : (
@@ -334,22 +339,17 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                   <Accordion.Item value="samples">
                     <Accordion.Header>
                       <Accordion.Trigger className="import-samples-trigger">
-                        <span>
-                          {t("overview.viewSamples")}{" "}
-                          <span className="import-sample-count">{job?.sampleDiffs?.length}</span>
-                        </span>
                         <ChevronDown size={16} aria-hidden="true" />
+                        {t("overview.viewSamples")}
                       </Accordion.Trigger>
                     </Accordion.Header>
                     <Accordion.Content>
+                      <p className="import-sample-note">{t("overview.sampleHint")}</p>
                       <ul className="import-sample-list">
-                        {job?.sampleDiffs?.map((diff) => (
-                          <li key={`${diff.entity}-${diff.key}`}>
-                            <span className="import-sample-entity">{diff.entity}</span>
-                            <div>
-                              <strong>{diff.key}</strong>
-                              <span>{diff.change}</span>
-                            </div>
+                        {job?.sampleDiffs?.map((sample) => (
+                          <li key={`${sample.entity}-${sample.key}`}>
+                            <span className="import-sample-entity">{sample.entity}</span>
+                            <strong>{sample.key}</strong>
                           </li>
                         ))}
                       </ul>

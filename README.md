@@ -192,6 +192,8 @@ Redis 只提供读缓存。CVE、Component、候选、通知和导入等写操�
 
 来源文件是 `data/source/comp.sql` 和 `data/source/vul.sql`。前端只通过 `src/client/http.ts` 调用 REST API；API adapter 进入 Hono route，再由领域 service 访问 Prisma、缓存或可选队列。
 
+在 Overview 的“内建数据刷新”区，Admin 可点“读取来源”生成预览。所有用户都可以点“查看来源样本”，查看 `vul.sql` 的首个 CVE 编号和 `comp.sql` 的首个组件 PURL。Admin 点“合并更新”会将本次读取的整批来源记录写入工作台。
+
 ```mermaid
 sequenceDiagram
   participant U as Admin
@@ -205,7 +207,7 @@ sequenceDiagram
   H->>Q: 发布任务（失败则同步 fallback）
   Q->>H: POST /api/import-worker
   H->>S: 解析 SQL、checksum、preview
-  H-->>U: 展示摘要与差异
+  H-->>U: 展示来源记录总数和样本
   U->>H: POST /api/imports/:id/merge
   H->>D: transaction upsert + sourceMissing
   H-->>U: SUCCEEDED + AuditEvent

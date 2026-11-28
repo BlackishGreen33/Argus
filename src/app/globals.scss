@@ -1157,7 +1157,8 @@ a {
   gap: var(--ui-space-4);
 }
 .import-next p,
-.import-empty {
+.import-empty,
+.import-sample-note {
   color: var(--app-ink-soft);
   font-size: var(--ui-font-meta);
   margin: 0;
@@ -1174,7 +1175,6 @@ a {
 .import-samples-trigger {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--ui-space-3);
   width: 100%;
   min-height: var(--ui-touch-target);
@@ -1191,14 +1191,15 @@ a {
   color: var(--app-ink);
 }
 .import-samples-trigger > svg {
-  transition: transform 200ms ease;
+  transform: rotate(-90deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .import-samples-trigger > svg {
+    transition: transform 200ms ease;
+  }
 }
 .import-samples-trigger[data-state="open"] > svg {
-  transform: rotate(180deg);
-}
-.import-sample-count {
-  margin-inline-start: var(--ui-space-2);
-  font-variant-numeric: tabular-nums;
+  transform: none;
 }
 .import-sample-list {
   display: grid;
@@ -1213,13 +1214,10 @@ a {
   grid-template-columns: 88px minmax(0, 1fr);
   gap: var(--ui-space-3);
 }
-.import-sample-entity,
-.import-sample-list li > div > span {
+.import-sample-entity {
   color: var(--app-ink-soft);
 }
-.import-sample-list strong,
-.import-sample-list li > div > span {
-  display: block;
+.import-sample-list strong {
   overflow-wrap: anywhere;
 }
 .audit-list {

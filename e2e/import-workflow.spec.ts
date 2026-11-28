@@ -16,15 +16,16 @@ const preview: ImportJob = {
 };
 
 async function mockOverview(page: Page, job: () => ImportJob | null, admin = false) {
+  const overview = await page.request.get("/api/overview");
+  expect(overview.ok()).toBe(true);
+  const body = await overview.json();
+
   await page.route("**/api/auth/me", (route) =>
     route.fulfill({ json: { data: { role: admin ? "admin" : "guest", email: "admin@argus.local" } } }),
   );
-  await page.route("**/api/overview", async (route) => {
-    const response = await route.fetch();
-    const body = await response.json();
-    body.data.latestImport = job();
-    await route.fulfill({ json: body });
-  });
+  await page.route("**/api/overview", (route) =>
+    route.fulfill({ json: { ...body, data: { ...body.data, latestImport: job() } } }),
+  );
   await page.route("**/api/imports/workflow-preview", (route) => route.fulfill({ json: { data: job() } }));
 }
 
@@ -37,7 +38,7 @@ async function openOverview(page: Page) {
   if ((page.viewportSize()?.width ?? 1440) <= 840) {
     await page.getByRole("button", { name: "折叠导航", exact: true }).click();
   }
-  await expect(page.locator(".import-panel")).toContainText("等待合并");
+  await expect(page.locator(".import-status")).toHaveText("预览已就绪");
 }
 
 for (const width of [1440, 390, 320]) {
@@ -56,14 +57,17 @@ for (const width of [1440, 390, 320]) {
     await samples.focus();
     await samples.press("Enter");
     await expect(samples).toHaveAttribute("aria-expanded", "true");
-    await expect(panel.getByText(preview.sampleDiffs![1].key, { exact: true })).toBeVisible();
+    await expect(panel.getByText("这里显示 vul.sql 的首个 CVE 编号和 comp.sql 的首个组件 PURL。")).toBeVisible();
+    await expect(panel.getByText("CVE-2026-9999", { exact: true })).toBeVisible();
+    await expect(panel.getByText("pkg:generic/very-long-package-name/7-zip@26.0", { exact: true })).toBeVisible();
+    await expect(panel.getByText("来源资料可供预览", { exact: true })).toHaveCount(0);
     await samples.press("Tab");
     await panel.screenshot({ path: testInfo.outputPath(`overview-${width}-expanded.png`) });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     if (width <= 840) {
       expect((await samples.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       expect(
-        (await panel.getByRole("button", { name: "重新预览", exact: true }).boundingBox())!.height,
+        (await panel.getByRole("button", { name: "读取来源", exact: true }).boundingBox())!.height,
       ).toBeGreaterThanOrEqual(44);
     }
   });
@@ -84,10 +88,11 @@ test("import stages follow server state and merge waits for the actual result", 
   });
   await openOverview(page);
   const panel = page.locator(".import-panel");
-  const merge = panel.locator(".import-next button");
+  const merge = panel.getByRole("button", { name: "合并更新", exact: true });
+  await expect(merge).toHaveAccessibleDescription("合并更新会将这次读取的整批来源记录写入工作台。");
   await panel.screenshot({ path: testInfo.outputPath("overview-admin.png") });
   await merge.click();
-  await expect(merge).toBeDisabled();
+  await expect(panel.getByRole("button", { name: "合并中", exact: true })).toBeDisabled();
   await expect(panel.locator('[aria-current="step"]')).toHaveText(/合并数据/);
   await expect(panel).not.toContainText("已完成");
   releaseMerge();
@@ -106,7 +111,7 @@ test("import stages follow server state and merge waits for the actual result", 
       await expect(panel.getByRole("button", { name: "重试", exact: true })).toBeVisible();
     } else {
       await expect(panel.locator('[aria-current="step"]')).toHaveText(status === "MERGING" ? /合并数据/ : /解析来源/);
-      await expect(panel.getByRole("button", { name: "重新预览", exact: true })).toBeDisabled();
+      await expect(panel.getByRole("button", { name: "读取来源", exact: true })).toBeDisabled();
     }
     await expect(panel.locator('.import-step[data-state="complete"]')).not.toHaveCount(3);
   }
