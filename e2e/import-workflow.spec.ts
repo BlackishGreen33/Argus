@@ -51,7 +51,7 @@ for (const width of [1440, 390, 320]) {
     await expect(panel.locator('[aria-current="step"]')).toHaveText(/核对预览/);
     await expect(panel.locator(".import-count")).toHaveText(["1,000", "398"]);
     await expect(panel.getByRole("button", { name: "合并更新", exact: true })).toHaveCount(0);
-    const samples = panel.getByRole("button", { name: /查看样本/ });
+    const samples = panel.getByRole("button", { name: "查看来源样本", exact: true });
     await expect(samples).toHaveAttribute("aria-expanded", "false");
     await samples.focus();
     await samples.press("Enter");
