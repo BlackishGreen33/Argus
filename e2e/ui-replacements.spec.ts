@@ -157,7 +157,7 @@ test("reduced motion preserves final metric values and keyboard select behavior"
   await page.keyboard.press("Escape");
   await expect(severity).toBeFocused();
   await page.getByRole("button", { name: "Overview", exact: true }).click();
-  const metrics = page.locator('[data-slot="number-ticker"]');
+  const metrics = page.locator('.dashboard-grid [data-slot="number-ticker"]');
   await expect(metrics).toHaveCount(4);
   for (const metric of await metrics.all()) {
     await expect(metric.locator('[aria-hidden="true"]')).toHaveText(await metric.locator(".sr-only").innerText());
