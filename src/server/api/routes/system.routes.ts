@@ -18,7 +18,7 @@ export function registerSystemRoutes(app: ApiApp) {
         serverMessages.api.restTitle +
         "</h1><p>" +
         serverMessages.api.openApiJson +
-        ': <a href="/openapi.json">/api/openapi.json</a></p><p>' +
+        ': <a href="/api/openapi.json">/api/openapi.json</a></p><p>' +
         serverMessages.api.tryEndpoints +
         " <code>GET /api/cves</code> " +
         serverMessages.api.tryEndpoints +

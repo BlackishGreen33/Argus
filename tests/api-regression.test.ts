@@ -15,7 +15,12 @@ it("rejects invalid enum, numeric and empty paging input", async () => {
 });
 it("documents every business endpoint with request schemas", async () => {
   const { app } = await import("@/server/api/app");
-  const doc = await (await app.request("/api/openapi.json")).json();
+  const docs = await app.request("/api/docs");
+  expect(docs.status).toBe(200);
+  expect(await docs.text()).toContain('href="/api/openapi.json"');
+  const openApi = await app.request("/api/openapi.json");
+  expect(openApi.status).toBe(200);
+  const doc = await openApi.json();
   expect(doc.paths["/api/cves"].get.parameters).toBeDefined();
   expect(doc.paths["/api/components"].post.requestBody).toBeDefined();
   expect(doc.paths["/api/imports/{id}/merge"].post).toBeDefined();
