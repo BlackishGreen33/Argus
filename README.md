@@ -122,7 +122,8 @@ pnpm dev
 | `AUTH_GOOGLE_ENABLED`                                                                 | 使用 Google       | Supabase Provider 完成配置后设为 `true`                                         |
 | `AUTH_GITHUB_ENABLED`                                                                 | 使用 GitHub       | Supabase Provider 完成配置后设为 `true`                                         |
 | `UPSTASH_REDIS_REST_URL`、`UPSTASH_REDIS_REST_TOKEN`                                  | 可选              | 为列表、搜索、Overview、Audit API 提供短 TTL 读缓存                             |
-| `QSTASH_TOKEN`、`QSTASH_CURRENT_SIGNING_KEY`、`QSTASH_NEXT_SIGNING_KEY`、`QSTASH_URL` | 云端异步导入      | 发布任务、验证 worker 回调和支持密钥轮换；四个值一起配置才启用 QStash           |
+| `QSTASH_URL`、`QSTASH_TOKEN`、`QSTASH_CURRENT_SIGNING_KEY`、`QSTASH_NEXT_SIGNING_KEY` | 云端异步导入      | Upstash 控制台提供的 API 地址、发布 token 和两把签名密钥                         |
+| `IMPORT_WORKER_URL`                                                                  | 云端异步导入      | Argus 的公网回调地址，路径为 `/api/import-worker`                               |
 
 最小 Demo 配置：
 
@@ -147,7 +148,8 @@ UPSTASH_REDIS_REST_TOKEN=""
 QSTASH_TOKEN=""
 QSTASH_CURRENT_SIGNING_KEY=""
 QSTASH_NEXT_SIGNING_KEY=""
-QSTASH_URL="https://your-domain.example/api/import-worker"
+QSTASH_URL="https://qstash.upstash.io"
+IMPORT_WORKER_URL="https://your-domain.example/api/import-worker"
 ```
 
 ## 外部服务配置
@@ -172,7 +174,7 @@ QSTASH_URL="https://your-domain.example/api/import-worker"
 
 ### Upstash QStash 与 Redis
 
-QStash 需要公网可访问的 `QSTASH_URL`，回调地址使用 `/api/import-worker`。Vercel Serverless 不应依赖进程内后台任务；没有 QStash 时本地 worker 会在当前请求中运行。
+从 Upstash 控制台复制 `QSTASH_URL` 和凭证，把 `IMPORT_WORKER_URL` 指向可从公网访问的 Argus `/api/import-worker`。五项配置齐备时启用异步导入。配置缺失或向 QStash 发布失败时，Argus 会在当前请求中生成预览。
 
 Redis 只提供读缓存。CVE、Component、候选、通知和导入等写操作会清除相关缓存；连接或写入失败时回退数据库／内存，不阻塞页面读取。
 
@@ -184,7 +186,7 @@ Redis 只提供读缓存。CVE、Component、候选、通知和导入等写操�
 1. 导入 Git 仓库，Framework Preset 选择 Next.js，Node.js 选择 `24.x`。
 2. 在 **Settings → Environment Variables** 填入生产环境变量；`DIRECT_URL` 通常只用于本机或 migration 环境。
 3. 设置 `DEMO_MODE=false` 后重新部署。环境变量变更不会自动改变已经部署的构建。
-4. 在 Supabase Redirect URLs 和 `QSTASH_URL` 中使用最终域名，并回读 `/api/health`、列表、登录和 Admin mutation。
+4. 在 Supabase Redirect URLs 和 `IMPORT_WORKER_URL` 中使用最终域名。部署后检查 `/api/health`、列表、登录和管理员操作。
 
 ## 数据与架构
 
@@ -273,7 +275,7 @@ pnpm exec tsx scripts/verify-database.ts
 - 仓库包含 `data/source/comp.sql` 和 `data/source/vul.sql`。
 - `DEMO_MODE=true` 只适合公开体验，数据修改不持久化，也不提供真实单管理员认证。
 - 真实持久化部署已填写 `DATABASE_URL`、`DIRECT_URL` 和 Supabase 变量。
-- 使用 QStash 时已同时填写 token、两把 signing key 和公网 `QSTASH_URL`。
+- 使用 QStash 时已填写 Upstash API 地址、token、两把签名密钥和 Argus 的公网 `IMPORT_WORKER_URL`。
 - 部署后已回读健康检查、登录、Guest 读取和 Admin mutation。
 
 ## 项目结构
