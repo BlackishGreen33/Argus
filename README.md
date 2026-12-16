@@ -190,7 +190,7 @@ Redis 只提供读缓存。CVE、Component、候选、通知和导入等写操�
 3. 设置 `DEMO_MODE=false` 后重新部署。环境变量变更不会自动改变已经部署的构建。
 4. 在 Supabase Redirect URLs 和 `IMPORT_WORKER_URL` 中使用最终域名。推送到 `main` 后，Vercel 自动部署。部署后检查 `/api/health`、`/api/source-preview`、列表、登录和管理员操作。
 
-Next.js 16.5 通过 `experimental.goRoutes` 编译 [来源预览路由](./src/app/api/source-preview/route.go)。该路由直接读取构建时嵌入的 SQL，仅返回源文件中的 CVE 和 Component 记录数。Vercel 构建通过根目录的 `go.mod` 识别 Go 版本。可以检查 `GET /api/source-preview` 的 `X-Argus-Backend: next-route-go` 响应头。
+Next.js 16.5 通过 `experimental.goRoutes` 编译 [来源预览路由](./src/app/api/source-preview/route.go)。该路由直接读取构建时嵌入的 SQL，仅返回源文件中的 CVE 和 Component 记录数。原生路由和 `backend/` 共用根目录 Go 模块，Vercel 从该模块识别编译版本和依赖。可以检查 `GET /api/source-preview` 的 `X-Argus-Backend: next-route-go` 响应头。
 
 Next.js 单服务部署未设置 `ARGUS_GO_URL` 时，`/api/health` 显示 `backend: "node"`。使用 Go 时，请将 `backend/` 构建为私有服务，两个进程使用同一 `DEMO_MODE` 和 `ARGUS_GO_TOKEN`，Go 配置 `DATABASE_URL`，Next.js 配置 `ARGUS_GO_URL`。Go 监听地址可用 `ARGUS_GO_ADDR` 指定，缺省使用 `PORT` 或 `127.0.0.1:8080`。面向公网的入口仍是 Next.js。
 
