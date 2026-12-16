@@ -9,8 +9,6 @@ import { chromium, expect, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { Pool } from "pg";
 
-import { loadSourceData } from "../src/server/data/parser";
-
 function localUrl(name: string) {
   const value = process.env[name];
   assert(value, `${name} is required`);
@@ -57,8 +55,6 @@ async function main() {
     ADMIN_EMAIL: email,
     DATABASE_URL: database.toString(),
     DIRECT_URL: database.toString(),
-    ARGUS_GO_URL: "",
-    ARGUS_GO_TOKEN: "",
     NEXT_PUBLIC_SUPABASE_URL: auth.toString().replace(/\/$/, ""),
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: key,
     AUTH_GOOGLE_ENABLED: "false",
@@ -95,11 +91,15 @@ async function main() {
   }
 
   async function startServer() {
-    server = spawn(process.execPath, ["scripts/next-with-go.mjs", "dev", "--hostname", "localhost", "--port", "3111"], {
-      env,
-      detached: true,
-      stdio: ["ignore", serverLog, serverLog],
-    });
+    server = spawn(
+      process.execPath,
+      ["node_modules/next/dist/bin/next", "dev", "--hostname", "localhost", "--port", "3111"],
+      {
+        env,
+        detached: true,
+        stdio: ["ignore", serverLog, serverLog],
+      },
+    );
     for (let attempt = 0; attempt < 90; attempt += 1) {
       assert.equal(server.exitCode, null, "Next server exited; inspect server.log");
       const response = await fetch(`${baseURL}/api/health`, { signal: AbortSignal.timeout(2000) }).catch(() => null);
@@ -112,14 +112,18 @@ async function main() {
   const browser = await chromium.launch();
   try {
     report.environment.browser = browser.version();
-    const source = await loadSourceData();
+    const source = JSON.parse(execFileSync("go", ["run", "./cmd/argus-seed", "--summary"], { encoding: "utf8" })) as {
+      checksum: string;
+      cves: number;
+      components: number;
+    };
     report.sourceChecksum = source.checksum;
     const [counts] = await sql(
       "seeded database",
       'SELECT version(), (SELECT count(*)::int FROM "Cve") AS cves, (SELECT count(*)::int FROM "Component") AS components, (SELECT count(*)::int FROM "_prisma_migrations" WHERE finished_at IS NOT NULL) AS migrations',
     );
-    assert.equal(counts.cves, source.cves.length);
-    assert.equal(counts.components, source.components.length);
+    assert.equal(counts.cves, source.cves);
+    assert.equal(counts.components, source.components);
     assert.equal(counts.migrations, 3);
     const [originalCve] = await sql(
       "source CVE",
@@ -299,8 +303,8 @@ async function main() {
       "final row counts",
       'SELECT (SELECT count(*)::int FROM "Cve") AS cves, (SELECT count(*)::int FROM "Component") AS components',
     );
-    assert.equal(finalCounts.cves, source.cves.length - 1);
-    assert.equal(finalCounts.components, source.components.length);
+    assert.equal(finalCounts.cves, source.cves - 1);
+    assert.equal(finalCounts.components, source.components);
     const events = await sql(
       "audit retained after deletion",
       'SELECT action, "actorEmail", "targetId", "createdAt" FROM "AuditEvent" WHERE "actorEmail" = $1 ORDER BY "createdAt"',

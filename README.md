@@ -50,18 +50,18 @@ Argus 把来源字段、评分、影响范围和组件关系放进同一条审�
 
 | 层       | 选择                                              | 详细取舍                                                  |
 | -------- | ------------------------------------------------- | --------------------------------------------------------- |
-| Runtime  | Node.js 24.x、pnpm 12.6.0、Go 1.25+ | 本地同时运行 Next.js 和 Go |
+| Runtime  | Node.js 24.x、pnpm 12.6.0、Go 1.25+ | Next.js 原生 Go 路由与 React 页面 |
 | Web | Next.js 16.5 App Router、Turbopack、Tailwind CSS v4 | 具体版本见 `package.json` |
 | Client   | Axios、TanStack Query、Jotai、Motion              | 请求、远端数据生命周期、跨页 UI 状态和动效各自负责        |
 | UI       | 本地 UI 组件、Animate UI、Radix、React Aria       | 动画 primitive 直接复用官方套件；registry 组件来源与授权见文末 |
-| API | Hono、Zod、OpenAPI JSON、Go `net/http` | Hono 处理公网请求和权限，Go 处理业务读写 |
-| Database | Supabase Postgres、Prisma 7.10、pgx | Prisma 管理 schema、迁移与 seed，Go 使用 pgx 读写 |
+| API | Go `net/http`、OpenAPI JSON | Go 处理公网路由、权限和业务读写 |
+| Database | Supabase Postgres、Prisma 7.10、pgx | Prisma 管理 schema 和迁移，Go 使用 pgx 执行 seed 和业务读写 |
 | Auth     | Supabase Auth、`DEMO_MODE`                        | Email／Password；Google 和 GitHub 按 Provider 配置显示    |
 | Async    | Upstash QStash、Upstash Redis（可选）             | 没有 QStash 时同步执行导入；没有 Redis 时回退数据库／内存 |
 | Deploy   | Vercel Hobby                                      | 面向公开展示，不承诺生产 SLA                              |
 | Quality  | Vitest、Playwright、GitHub Actions                | 命令和覆盖范围见 [测试矩阵](./docs/test-matrix.md)        |
 
-长期技术取舍只记录在 [技术决策](./docs/decisions.md)，本表只帮助读者选择运行路径。
+后端技术取舍记录在 [后端契约](./backend/BUSINESS.md)，本表只帮助读者选择运行路径。
 
 ## 快速开始
 
@@ -89,7 +89,7 @@ pnpm db:generate
 pnpm dev
 ```
 
-打开 <http://localhost:3000>。`pnpm dev` 会同时启动 Next.js 与 Go。检查 `/api/health` 的 `backend: "go"` 可以确认后端。模板默认使用 `DEMO_MODE=true`，无需数据库即可浏览 6 个 Component 和 12 条示范 CVE。示范数据只用于体验交互，不代表真实安全公告；`backend/source/` 另有内置 SQL 来源数据。
+打开 <http://localhost:3000>。`pnpm dev` 会启动 Next.js 和它管理的原生 Go 路由。检查 `/api/health` 的 `backend: "go"` 可以确认后端。模板默认使用 `DEMO_MODE=true`，无需数据库即可浏览 6 个 Component 和 12 条示范 CVE。示范数据只用于体验交互，不代表真实安全公告；`backend/source/` 另有内置 SQL 来源数据。
 
 Demo mode 的修改保存在内存中，服务重启后恢复。需要持久化和真实 Admin 权限时，按下节配置 Supabase，并设 `DEMO_MODE=false`。
 
@@ -118,7 +118,6 @@ pnpm dev
 | `ADMIN_EMAIL`                                                                         | Admin 登录        | 邮箱等于该值的 Supabase 用户取得 Admin 权限                                     |
 | `DATABASE_URL`                                                                        | `DEMO_MODE=false` | 应用运行时连接 Postgres；Vercel 建议使用 Supabase Transaction Pooler            |
 | `DIRECT_URL`                                                                          | migration         | Prisma migration 使用的直连或 Session Pooler 地址                               |
-| `ARGUS_GO_URL`、`ARGUS_GO_TOKEN` | 前后端单独运行 | Next.js 使用 Go 的私有地址，两个进程共享同一个至少 32 字符的随机令牌 |
 | `NEXT_PUBLIC_SUPABASE_URL`                                                            | `DEMO_MODE=false` | Supabase 项目 URL                                                               |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`                                                | `DEMO_MODE=false` | Publishable key（`sb_publishable_...`）；不能填 service role 或 `sb_secret_...` |
 | `AUTH_GOOGLE_ENABLED`                                                                 | 使用 Google       | Supabase Provider 完成配置后设为 `true`                                         |
@@ -160,7 +159,7 @@ IMPORT_WORKER_URL="https://your-domain.example/api/import-worker"
 
 1. 创建项目，在 **Connect** 获取 Transaction Pooler 和 Session Pooler 连接字符串，分别填写 `DATABASE_URL` 和 `DIRECT_URL`。密码含特殊字符时先 URL 编码。
 2. 从 **Connect** 复制项目 URL，从 **Settings → API Keys** 复制 Publishable key，填写两个 `NEXT_PUBLIC_*` 变量。
-3. 浏览器经 Hono 访问业务数据。Go 通过 pgx 与 Node 回退路径读写同一份 Postgres schema。
+3. 浏览器通过原有 `/api/*` 访问 Go 后端。Go 通过 pgx 读写 Supabase Postgres。
 4. 在 **Authentication → Providers / Sign In** 启用 Email，在 **Users** 创建邮箱等于 `ADMIN_EMAIL` 的管理员，并关闭公开注册。
 5. 在 **URL Configuration** 填入部署域名，并添加本地 `http://localhost:3000/` 和生产回调地址。
 6. 设 `DEMO_MODE=false`，执行 migration 和 seed，再用 Admin 账号登录。
@@ -188,41 +187,36 @@ Redis 只提供读缓存。CVE、Component、候选、通知和导入等写操�
 1. 导入 Git 仓库，Framework Preset 选择 Next.js，Node.js 选择 `24.x`。
 2. 在 **Settings → Environment Variables** 填入生产环境变量；`DIRECT_URL` 通常只用于本机或 migration 环境。
 3. 设置 `DEMO_MODE=false` 后重新部署。环境变量变更不会自动改变已经部署的构建。
-4. 在 Supabase Redirect URLs 和 `IMPORT_WORKER_URL` 中使用最终域名。推送到 `main` 后，Vercel 自动部署。部署后检查 `/api/health`、`/api/source-preview`、列表、登录和管理员操作。
+4. 在 Supabase Redirect URLs 和 `IMPORT_WORKER_URL` 中使用最终域名。推送到 `main` 后，Vercel 自动部署。部署后检查 `/api/health`、列表、登录和管理员操作。
 
-Next.js 16.5 通过 `experimental.goRoutes` 编译 [来源预览路由](./src/app/api/source-preview/route.go)。该路由直接读取构建时嵌入的 SQL，仅返回源文件中的 CVE 和 Component 记录数。原生路由和 `backend/` 共用根目录 Go 模块，Vercel 从该模块识别编译版本和依赖。可以检查 `GET /api/source-preview` 的 `X-Argus-Backend: next-route-go` 响应头。
-
-Next.js 单服务部署未设置 `ARGUS_GO_URL` 时，`/api/health` 显示 `backend: "node"`。使用 Go 时，请将 `backend/` 构建为私有服务，两个进程使用同一 `DEMO_MODE` 和 `ARGUS_GO_TOKEN`，Go 配置 `DATABASE_URL`，Next.js 配置 `ARGUS_GO_URL`。Go 监听地址可用 `ARGUS_GO_ADDR` 指定，缺省使用 `PORT` 或 `127.0.0.1:8080`。面向公网的入口仍是 Next.js。
+Next.js 16.5 通过 `experimental.goRoutes` 编译 [API adapter](./src/app/api/%5B%5B...route%5D%5D/route.go)。同一个 Vercel 项目包含 React 页面和 Go API。正式环境通过已有环境变量配置 Postgres、Supabase Auth 和可选的 Upstash，`/api/health` 返回 `backend: "go"`。
 
 ## 数据与架构
 
-来源文件是 `backend/source/comp.sql` 和 `backend/source/vul.sql`。前端经 `src/client/http.ts` 调用 Hono API。Hono 管理权限、校验、Redis 及 QStash，通过私有 HTTP 调用 Go 业务服务。SQL 来源编译时嵌入 Go。
+来源文件是 `backend/source/comp.sql` 和 `backend/source/vul.sql`。前端经 `src/client/http.ts` 调用 `/api/*`。单一 Next.js 原生 Go 路由将请求交给 `backend/api.go`，后端按 Auth、资源和导入注册处理器。SQL 来源编译时嵌入 Go。
 
 在 Overview 的“内建数据刷新”区，Admin 可点“读取来源”生成预览。所有用户都可以点“查看来源样本”，查看 `vul.sql` 的首个 CVE 编号和 `comp.sql` 的首个组件 PURL。Admin 点“合并更新”会将本次读取的整批来源记录写入工作台。
 
 ```mermaid
 sequenceDiagram
   participant U as Admin
-  participant C as Client
-  participant H as Hono API
-  participant Q as QStash / local worker
-  participant G as Go backend
+  participant G as Go API
+  participant Q as QStash
   participant D as Postgres
-  U->>C: 创建导入任务
-  C->>H: POST /api/imports
-  H->>G: 创建导入任务
-  H->>Q: 发布任务（失败则直接请求 Go）
-  Q->>H: POST /api/import-worker
-  H->>G: 验签后触发预览
-  G->>D: 解析 SQL，保存 checksum、stage 和 preview
-  H-->>U: 展示来源记录总数和样本
-  U->>H: POST /api/imports/:id/merge
-  H->>G: 合并已暂存的快照
-  G->>D: 事务内 upsert 并标记 sourceMissing
-  H-->>U: SUCCEEDED + AuditEvent
+  U->>G: POST /api/imports
+  G->>D: 建立导入任务
+  opt 配置了 QStash
+    G->>Q: 发布任务
+    Q->>G: POST /api/import-worker
+  end
+  G->>D: 解析来源并保存 checksum、stage 和 preview
+  G-->>U: 展示来源记录数和样本
+  U->>G: POST /api/imports/:id/merge
+  G->>D: 批量合并暂存数据并写审计
+  G-->>U: SUCCEEDED
 ```
 
-持久化模型、字段枚举和 request schema 的机器来源分别是 `prisma/schema.prisma`、`src/types/domain.ts`、`src/constants/status.ts` 和 `src/server/api/schemas.ts`。README 只保留运行路径；长期取舍见 [技术决策](./docs/decisions.md)。
+持久化模型在 `prisma/schema.prisma`，Go 路由验证输入并返回与 `src/types/domain.ts` 对应的响应。详情见 [后端契约](./backend/BUSINESS.md)。
 
 ## API 快速摘要
 
@@ -230,14 +224,14 @@ sequenceDiagram
 
 | 领域               | 路径                                                                                                                                                                                   |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| System             | `GET /api/health`、`GET /api/docs`、`GET /api/openapi.json`、`GET /api/source-preview`                                                                                                                            |
+| System             | `GET /api/health`、`GET /api/docs`、`GET /api/openapi.json`                                                                                                                            |
 | Auth               | `GET /api/auth/providers`、`GET /api/auth/me`、`POST /api/auth/demo-login`、`POST /api/auth/login`、`GET /api/auth/oauth/:provider`、`GET /api/auth/callback`、`POST /api/auth/logout` |
 | CVE                | `GET /api/cves`、`GET /api/cves/:cveId`、`GET /api/search`、`PATCH /api/cves/:cveId`、`PATCH /api/cves/:cveId/status`、`POST /api/cves/batch-status`、`DELETE /api/cves/:cveId`        |
-| Component          | `GET                                                                                                                                                                                   | POST /api/components`、`PATCH | DELETE /api/components/:purl`、`PATCH /api/cpe-candidates/:id` |
+| Component | `GET /api/components`、`POST /api/components`、`PATCH /api/components/:purl`、`DELETE /api/components/:purl`、`PATCH /api/cpe-candidates/:id` |
 | Overview and audit | `GET /api/overview`、`GET /api/audit-events`                                                                                                                                           |
 | Import             | `POST /api/imports`、`GET /api/imports/:id`、`POST /api/imports/:id/merge`、`POST /api/imports/:id/retry`、`POST /api/import-worker`                                                   |
 
-Guest 可执行只读 GET；Admin 才能执行 mutation、批量状态和导入操作。服务端通过 `resolveUser` 判断权限，前端隐藏按钮不能代替 API 授权。Hono 路由实现在 `src/server/api/routes/`，原生 Go 来源预览入口在 `src/app/api/source-preview/route.go`，新增或删除路由时必须同步检查本节、OpenAPI 和测试矩阵。
+Guest 可执行只读 GET；Admin 才能执行 mutation、批量状态和导入操作。Go 用 Supabase 验证会话并判断 Admin 权限。路由入口见 `backend/api.go`，OpenAPI 由 `backend/openapi.json` 提供。
 
 ## 开发与验证
 
@@ -255,7 +249,7 @@ pnpm build
 
 完整安装和数据库流程见上文。发布前还要执行 `pnpm prisma validate`、必要的 migration／seed，以及浏览器走查；覆盖场景和证据字段见 [测试矩阵](./docs/test-matrix.md) 与 [发布前检查表](./docs/release-checklist.md)。`pnpm check` 只包含 lint、format、typecheck、TypeScript 与 Go 测试，不等于完整发布 gate。
 
-CI 的 Playwright job 显式使用 `DEMO_MODE=true` 和 `ADMIN_EMAIL=admin@argus.local`，验证无外部服务的交互。它不代表真实数据库验收。`pnpm db:seed` 使用 Node 的 `react-server` condition 加载服务端 Prisma 模块；`pnpm prisma db seed` 复用同一入口，不移除 `server-only` 边界。
+CI 的 Playwright job 显式使用 `DEMO_MODE=true` 和 `ADMIN_EMAIL=admin@argus.local`，验证无外部服务的交互。它不代表真实数据库验收。`pnpm db:seed` 通过 Prisma CLI 启动 Go seed，复用与导入一致的批量写入规则。Go 单元测试覆盖后端包。原生路由由 Next.js 和 Playwright 一起验证。
 
 ### 隔离数据库验收
 
@@ -299,14 +293,9 @@ Argus/
 ├── src/components/             # 页面切片与 UI
 ├── src/constants/              # 状态、分页、主题和产品常量
 ├── src/i18n/                   # 客户端与服务端文案
-├── src/server/api/routes/      # auth、CVE、Component、Import、system
-├── src/server/services/        # Go 客户端与 Node 单服务回退
-├── src/server/data/            # parser 与 Demo 数据
-├── src/server/db/              # Prisma client
-├── src/server/cache/           # Redis 可选缓存
-├── src/server/jobs/            # QStash 与导入 worker
-├── prisma/                     # schema、migration、seed
-├── backend/                    # Go 业务服务，source/ 包含 SQL 来源
+├── backend/                    # Go API、权限、业务读写与来源 SQL
+├── cmd/argus-seed/             # Go 数据初始化命令
+├── prisma/                     # schema 与 migration
 ├── tests/                      # Vitest
 ├── e2e/                        # Playwright
 ├── scripts/verify-database.ts  # 独立本地数据库的 UI／HTTP／SQL 验收
@@ -321,7 +310,7 @@ Argus/
 | 代理规则、文档路由、数据和安全不变量 | [AGENTS.md](./AGENTS.md)                                 |
 | UI 视觉与交互契约                    | [DESIGN.md](./DESIGN.md)                                 |
 | 当前范围、里程碑和交付要求           | [docs/plan.md](./docs/plan.md)                           |
-| 长期技术决策                         | [docs/decisions.md](./docs/decisions.md)                 |
+| 后端结构、权限、导入与验证           | [backend/BUSINESS.md](./backend/BUSINESS.md)              |
 | 验证覆盖与证据                       | [docs/test-matrix.md](./docs/test-matrix.md)             |
 | 发布门槛                             | [docs/release-checklist.md](./docs/release-checklist.md) |
 | 风险登记                             | [docs/risk-register.md](./docs/risk-register.md)         |
@@ -331,7 +320,7 @@ Argus/
 ## 参考与致谢
 
 - [Next.js 16](https://nextjs.org/docs/app/guides/upgrading/version-16)
-- [Hono for Next.js](https://hono.dev/docs/getting-started/nextjs)
+- [Next.js 原生 Go 路由](https://nextjs.org/docs/app/api-reference/file-conventions/route-go)
 - [Jotai](https://jotai.org/)
 - [Axios](https://axios-http.com/)
 - [Prisma 7 系统要求](https://www.prisma.io/docs/orm/v7/reference/system-requirements)

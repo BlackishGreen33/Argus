@@ -1,0 +1,19 @@
+# Go 后端契约
+
+## 路由与部署
+
+[Next.js catch-all](../src/app/api/%5B%5B...route%5D%5D/route.go) 将原有 `/api/*` 请求转给 `api.go`。认证、资源和导入分别注册路由。Next.js 在同一次构建中编译 Go API，Vercel 从 `main` 自动部署。机器接口以 [OpenAPI](./openapi.json) 和 Go 注册点为准。
+
+数据库模式使用现有 Supabase Postgres schema。Go 通过 pgx 使用 `DATABASE_URL`。Demo 数据由当前 Go 进程持有，重启后恢复内置样例。
+
+## 权限与外部依赖
+
+Go 调用 Supabase Auth 验证用户，再以 `ADMIN_EMAIL` 判定 Admin。写入要求同源 Admin 请求。Guest 可读取工作台，会话沿用同源 Supabase Cookie。Demo 登录仅在 `DEMO_MODE=true` 时启用。
+
+QStash 配置成对签名密钥后验证原始回调。发布不可用时直接生成预览。Redis 读缓存失败时从当前数据源读取。
+
+## 导入与审计
+
+预览保存 checksum 和暂存记录。合并只认领 `PREVIEW_READY`，使用 PostgreSQL 批量 upsert，将来源字段、`sourceMissing`、任务状态和审计一起提交。现有 triage 状态、候选审查状态与记录标识保留。合并失败时撤回写入后记录失败，同一任务重送只会完成一次。Go seed 复用批量写入，保留缺席记录的现有来源状态。
+
+`pnpm test:go` 覆盖 Go 后端包。用 [隔离数据库验收](../README.md#隔离数据库验收)检查真实数据库交易和原有 API，通过 Next.js 或 Playwright 验证 catch-all 路由。

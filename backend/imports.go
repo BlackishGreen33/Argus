@@ -1,4 +1,4 @@
-package main
+package backend
 
 import (
 	"context"
@@ -168,7 +168,7 @@ func (s *store) mergeImportJob(ctx context.Context, input mutationRequest) (*imp
 			if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(1855151392, 1)`); err != nil {
 				return err
 			}
-			if err := applyStage(ctx, tx, data); err != nil {
+			if err := applyStage(ctx, tx, data, true); err != nil {
 				return err
 			}
 			if _, err := tx.Exec(ctx, `UPDATE "ImportJob"
@@ -440,7 +440,7 @@ type stagedCandidate struct {
 	ComponentPURL string `json:"componentPurl"`
 }
 
-func applyStage(ctx context.Context, tx pgx.Tx, data source.Data) error {
+func applyStage(ctx context.Context, tx pgx.Tx, data source.Data, markMissing bool) error {
 	components := make([]component, 0, len(data.Components))
 	componentKeys := make([]string, 0, len(data.Components))
 	for _, item := range data.Components {
@@ -469,18 +469,22 @@ func applyStage(ctx context.Context, tx pgx.Tx, data source.Data) error {
 		if err := execImportJSON(ctx, tx, upsertImportedComponents, components); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE "Component" SET "sourceMissing" = true, "updatedAt" = now() AT TIME ZONE 'UTC'
-			WHERE purl <> ALL($1::text[])`, componentKeys); err != nil {
-			return err
+		if markMissing {
+			if _, err := tx.Exec(ctx, `UPDATE "Component" SET "sourceMissing" = true, "updatedAt" = now() AT TIME ZONE 'UTC'
+				WHERE purl <> ALL($1::text[])`, componentKeys); err != nil {
+				return err
+			}
 		}
 	}
 	if len(cves) > 0 {
 		if err := execImportJSON(ctx, tx, upsertImportedCVEs, cves); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE "Cve" SET "sourceMissing" = true, "updatedAt" = now() AT TIME ZONE 'UTC'
-			WHERE "cveId" <> ALL($1::text[])`, cveKeys); err != nil {
-			return err
+		if markMissing {
+			if _, err := tx.Exec(ctx, `UPDATE "Cve" SET "sourceMissing" = true, "updatedAt" = now() AT TIME ZONE 'UTC'
+				WHERE "cveId" <> ALL($1::text[])`, cveKeys); err != nil {
+				return err
+			}
 		}
 	}
 	if len(candidates) == 0 {
