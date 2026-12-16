@@ -62,6 +62,7 @@ export function registerOpenApiPaths(app: ApiApp) {
     ["/auth/me", "get"],
     ["/auth/callback", "get"],
     ["/search", "get"],
+    ["/source-preview", "get"],
     ["/overview", "get"],
     ["/audit-events", "get"],
     ["/components", "get"],

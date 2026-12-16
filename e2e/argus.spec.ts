@@ -6,6 +6,16 @@ const signInAsAdmin = async (page: Page) => {
   await login.getByRole("button", { name: "登录", exact: true }).click();
 };
 
+test("reports built-in source counts through the native Go route", async ({ request }) => {
+  const response = await request.get("/api/source-preview");
+  await expect(response).toBeOK();
+  expect(response.headers()["x-argus-backend"]).toBe("next-route-go");
+  const { data } = await response.json();
+  expect(data.cves).toBeGreaterThan(0);
+  expect(data.components).toBeGreaterThan(0);
+  expect((await request.post("/api/source-preview")).status()).toBe(405);
+});
+
 test("guest can inspect Triage and use global search", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Triage" })).toBeVisible();

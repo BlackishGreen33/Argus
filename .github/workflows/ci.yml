@@ -107,6 +107,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: backend/go.sum
       - uses: pnpm/action-setup@v4
         with:
           version: ${{ env.PNPM_VERSION }}

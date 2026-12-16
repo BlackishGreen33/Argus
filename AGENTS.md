@@ -1,6 +1,6 @@
 <!-- BEGIN:nextjs-agent-rules -->
 
-# This is NOT the Next.js you know
+## This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
 
@@ -53,6 +53,7 @@ Argus 是面向 DevSecOps 和安全审查人员的漏洞分流工作台。它整
 
 - Node.js 24、pnpm 12.6.0、Next.js 16.5 App Router、Turbopack、Tailwind CSS；业务服务使用 Go 1.25+。
 - Next adapter 位于 `src/app/api/[[...route]]/route.ts`；Hono 在 `src/server/api/` 验证权限及输入，并通过令牌认证的私有 HTTP 将业务操作交给 `backend/`。
+- `src/app/api/source-preview/route.go` 是 Next.js 原生只读 Go 路由。它复用 `backend/source/` 解析器，只返回内置来源记录数。
 - Prisma 7 管理 Supabase Postgres 的 schema、迁移和 seed，Go 通过 pgx 操作同一模型。Supabase Auth 使用 `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`，不使用 service role key 或 `sb_secret`。
 - QStash 和 Upstash Redis 都是可选整合。没有 QStash 时导入走同步 fallback；没有 Redis 时不能阻塞页面读取。
 - Vercel Hobby 是展示部署目标。公开环境的变量只能在平台 Secret／Environment Variables 中配置。
@@ -130,3 +131,11 @@ pnpm build
 - 新增提交使用 `<emoji> <type>(<scope>): <desc>`，提交前用 git-workflow validator 验证。
 - CI job 按责任拆分，名称要能直接指向失败位置；本地与 CI 使用相同的 pnpm scripts。
 - 完成前必须回看 `git diff`，执行与变更风险相称的检查，不能用未执行的命令宣称通过。
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->
