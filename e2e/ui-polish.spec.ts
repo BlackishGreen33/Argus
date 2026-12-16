@@ -74,27 +74,45 @@ test("mobile first screen shows data and keeps command search separate", async (
 
 test("drawer controls and inline delete confirmation have non-overlapping touch targets", async ({ page }) => {
   await adminSession(page);
-  for (const width of [390, 320]) {
+  for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/");
     await page.getByRole("row", { name: /查看 CVE-2026-9999/ }).click();
     const drawer = page.locator(".argus-drawer-sheet");
     const copy = drawer.locator('[data-slot="copy-button"]');
     const close = drawer.getByRole("button", { name: "关闭", exact: true });
-    for (const control of [
-      copy,
-      close,
-      ...(await drawer.getByRole("tab").all()),
-      ...(await drawer.locator(".status-choice").all()),
-    ]) {
-      await expectTouchTarget(control);
+    if (width <= 840) {
+      for (const control of [
+        copy,
+        close,
+        ...(await drawer.getByRole("tab").all()),
+        ...(await drawer.locator(".status-choice").all()),
+      ]) {
+        await expectTouchTarget(control);
+      }
     }
     const copyBox = (await copy.boundingBox())!;
     const closeBox = (await close.boundingBox())!;
     expect(copyBox.x + copyBox.width).toBeLessThanOrEqual(closeBox.x);
-    await expect(drawer.locator(".drawer-delete-action")).toContainText("删除漏洞");
-    const remove = drawer.getByRole("button", { name: "删除漏洞", exact: true });
-    await expectTouchTarget(remove);
+
+    const footer = drawer.locator(".drawer-actions");
+    await expect(footer.getByText("删除漏洞", { exact: true })).toHaveCount(0);
+    const remove = footer.getByRole("button", { name: "删除漏洞", exact: true });
+    const edit = footer.getByRole("button", { name: "编辑记录", exact: true });
+    const source = footer.getByRole("link", { name: "来源", exact: true });
+    for (const action of [remove, edit, source]) {
+      await expectTouchTarget(action);
+    }
+    const [removeBox, editBox, sourceBox] = await footer.evaluate((node) =>
+      [...node.querySelectorAll("button, a")].map((action) => {
+        const { left, right, top } = action.getBoundingClientRect();
+        return { left, right, top };
+      }),
+    );
+    expect(removeBox.top).toBeCloseTo(editBox.top, 0);
+    expect(editBox.top).toBeCloseTo(sourceBox.top, 0);
+    expect(removeBox.right).toBeLessThanOrEqual(editBox.left);
+    expect(editBox.right).toBeLessThanOrEqual(sourceBox.left);
     await remove.click();
     const confirm = drawer.getByRole("button", { name: "确认删除漏洞" });
     const cancel = drawer.getByRole("button", { name: "取消删除" });
@@ -103,6 +121,13 @@ test("drawer controls and inline delete confirmation have non-overlapping touch 
     const confirmBox = (await confirm.boundingBox())!;
     const cancelBox = (await cancel.boundingBox())!;
     expect(confirmBox.x + confirmBox.width).toBeLessThanOrEqual(cancelBox.x);
+    await expect
+      .poll(async () => {
+        const confirmation = (await cancel.boundingBox())!;
+        const primary = (await edit.boundingBox())!;
+        return confirmation.x + confirmation.width <= primary.x || confirmation.y + confirmation.height <= primary.y;
+      })
+      .toBe(true);
     await cancel.click();
     await expect(remove).toBeFocused();
     await close.click();

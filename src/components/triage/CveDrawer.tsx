@@ -8,7 +8,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { DeleteButton } from "@/components/ui/delete-button";
-import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CVSS_MAX_SCORE } from "@/constants/app";
@@ -216,36 +215,34 @@ export const CveDrawer: React.FC<CveDrawerProps> = ({
           </div>
         </Tabs>
 
-        <Separator />
-        <SheetFooter className="drawer-actions px-5 py-4 sm:flex-row">
-          {isAdmin ? (
-            <>
-              <div className="drawer-delete-action">
-                <DeleteButton
-                  className="cve-delete-button"
-                  label={t("triage.deleteVulnerability")}
-                  confirmLabel={t("triage.confirmDeleteVulnerability")}
-                  cancelLabel={t("triage.cancelDelete")}
-                  deletedMessage={t("triage.deletedVulnerability")}
-                  keptMessage={t("triage.cancelDelete")}
-                  onConfirm={onDelete}
-                />
-                <span>{t("triage.deleteVulnerability")}</span>
-              </div>
-              <Button className="drawer-primary-action flex-1" onClick={onEdit}>
+        <SheetFooter className="drawer-actions">
+          {isAdmin && (
+            <DeleteButton
+              className="cve-delete-button"
+              label={t("triage.deleteVulnerability")}
+              confirmLabel={t("triage.confirmDeleteVulnerability")}
+              cancelLabel={t("triage.cancelDelete")}
+              deletedMessage={t("triage.deletedVulnerability")}
+              keptMessage={t("triage.cancelDelete")}
+              onConfirm={onDelete}
+            />
+          )}
+          <div className="drawer-main-actions">
+            {isAdmin ? (
+              <Button className="drawer-primary-action" onClick={onEdit}>
                 <Pencil size={16} /> {t("triage.editRecord")}
               </Button>
-            </>
-          ) : (
-            <Button className="flex-1" onClick={onLogin}>
-              <LogIn size={15} /> {t("action.loginAfter")}
+            ) : (
+              <Button className="drawer-primary-action" onClick={onLogin}>
+                <LogIn size={15} /> {t("action.loginAfter")}
+              </Button>
+            )}
+            <Button variant="outline" asChild>
+              <a href={cve.sourceLink ?? "#"} target="_blank" rel="noreferrer">
+                <ArrowUpRight size={15} /> {t("action.source")}
+              </a>
             </Button>
-          )}
-          <Button variant="outline" asChild>
-            <a href={cve.sourceLink ?? "#"} target="_blank" rel="noreferrer">
-              <ArrowUpRight size={15} /> {t("action.source")}
-            </a>
-          </Button>
+          </div>
         </SheetFooter>
       </SheetContent>
     </Sheet>

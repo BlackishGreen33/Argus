@@ -111,6 +111,7 @@ export type DeleteButtonProps = Omit<
 
 export function DeleteButton({
   className,
+  style,
   onConfirm,
   onCancel,
   label,
@@ -164,7 +165,8 @@ export function DeleteButton({
       data-slot="delete-button"
       data-state={open ? "open" : "closed"}
       data-status={status}
-      className={cn("relative h-12 rounded-2xl", SURFACE, GLYPH, className)}
+      className={cn("relative rounded-2xl", SURFACE, GLYPH, className)}
+      style={{ height: TILE, ...style }}
       animate={{ width: open ? TILE + PANEL : TILE }}
       transition={timing(WIDTH)}
       onKeyDown={(event) => {
@@ -176,6 +178,7 @@ export function DeleteButton({
         ref={trigger}
         type="button"
         aria-label={resolvedLabel}
+        title={resolvedLabel}
         aria-expanded={open}
         onClick={() => {
           if (open) return resolve("kept");
@@ -184,7 +187,8 @@ export function DeleteButton({
         }}
         whileTap={reduced ? undefined : { scale: 0.94 }}
         transition={TAP}
-        className={cn("relative z-10 grid h-12 w-12 place-items-center rounded-2xl", FOCUS)}
+        className={cn("relative z-10 grid place-items-center rounded-2xl", FOCUS)}
+        style={{ width: TILE, height: TILE }}
       >
         <AnimatePresence mode="wait" initial={false}>
           {status === "deleted" ? (

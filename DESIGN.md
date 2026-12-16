@@ -114,6 +114,7 @@ Argus 是 Operate 型安全审查工作台。界面优先帮助使用者读证�
 ### Sheet、Dialog 与 Command
 
 - CVE 详情使用 Animate UI 右侧 Sheet，桌面目标宽度 430px，窄屏不超过视口；手机全宽。设置、通知和帮助共用同一动画 primitive。
+- CVE 详情底栏左侧使用垃圾桶图标，右侧将编辑和来源成组。保留删除的可访问名称、内联确认和取消后的焦点恢复。窄屏确认时允许操作组整体换行，按钮保持至少 44px 的触控尺寸。
 - 详情 Tabs 使用 Animate UI 的滑动选中背景与内容过渡，Overview／Impact／History 均保留 Radix tab／tabpanel 关联、方向键与焦点语义，不以手动条件渲染替代 tabpanel。
 - Sheet、Dialog 必须有 Title 和 Description；视觉隐藏也要保留语义。
 - 打开、关闭和遮罩动画支持 `prefers-reduced-motion`；focus trap、Esc 和关闭后焦点回收必须有效。
