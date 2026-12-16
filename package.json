@@ -8,19 +8,20 @@
     "node": ">=24 <25"
   },
   "scripts": {
-    "dev": "next dev",
+    "dev": "node scripts/next-with-go.mjs dev",
     "build": "prisma generate && next build",
-    "start": "next start",
+    "start": "node scripts/next-with-go.mjs start",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:go": "go -C backend test ./...",
     "test:e2e": "playwright test",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:seed": "node --conditions=react-server --env-file-if-exists=.env.local --import tsx prisma/seed.ts",
-    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test"
+    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm test:go"
   },
   "dependencies": {
     "@animate-ui/react": "2.2.1",

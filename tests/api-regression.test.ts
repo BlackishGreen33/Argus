@@ -5,6 +5,7 @@ vi.mock("@/server/db/prisma", () => ({ prisma: {} }));
 beforeEach(() => {
   vi.resetModules();
   vi.stubEnv("DEMO_MODE", "true");
+  vi.stubEnv("ARGUS_GO_URL", "");
   vi.stubEnv("UPSTASH_REDIS_REST_URL", "");
 });
 it("rejects invalid enum, numeric and empty paging input", async () => {
@@ -41,4 +42,28 @@ it("rejects an unsigned public worker in production", async () => {
   expect(
     (await app.request("/api/import-worker", { method: "POST", body: JSON.stringify({ jobId: "none" }) })).status,
   ).toBe(503);
+});
+
+it("passes validated reads to Go and never sends a guest mutation", async () => {
+  vi.stubEnv("ARGUS_GO_URL", "http://go.internal");
+  vi.stubEnv("ARGUS_GO_TOKEN", "x".repeat(32));
+  const forward = vi.fn().mockResolvedValueOnce(Response.json({ data: [], total: 0, page: 2, pageSize: 10 }));
+  vi.stubGlobal("fetch", forward);
+  try {
+    const { app } = await import("@/server/api/app");
+    const url = "/api/cves?page=2&severity=HIGH";
+    expect(await (await app.request(url)).json()).toEqual({ data: [], meta: { total: 0, page: 2, pageSize: 10 } });
+    expect(forward.mock.calls[0]?.[0].pathname).toBe("/listCves");
+    expect(JSON.parse(forward.mock.calls[0]?.[1].body)).toEqual({ page: 2, pageSize: 10, severity: "HIGH" });
+
+    expect((await app.request("/api/cves/CVE-2026-9999", { method: "DELETE" })).status).toBe(403);
+    expect(forward).toHaveBeenCalledTimes(1);
+
+    forward.mockRejectedValueOnce(new Error("unreachable"));
+    const response = await app.request(url);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ ok: false, error: { message: expect.any(String) } });
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

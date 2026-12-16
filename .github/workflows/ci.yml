@@ -89,6 +89,18 @@ jobs:
             test -s "$migration"
           done
 
+  go:
+    name: Go backend tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - run: go -C backend test -race ./...
+
   build:
     name: Production build
     runs-on: ubuntu-latest
@@ -114,6 +126,10 @@ jobs:
       ADMIN_EMAIL: admin@argus.local
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
       - uses: pnpm/action-setup@v4
         with:
           version: ${{ env.PNPM_VERSION }}
@@ -128,8 +144,8 @@ jobs:
         run: |
           nohup pnpm start > /tmp/argus-next.log 2>&1 &
           echo $! > /tmp/argus-next.pid
-          for attempt in {1..30}; do
-            if curl --fail --silent http://127.0.0.1:3000/api/health > /dev/null; then
+          for attempt in {1..60}; do
+            if curl --fail --silent http://127.0.0.1:3000/api/health | grep -qF '"backend":"go"'; then
               exit 0
             fi
             sleep 1

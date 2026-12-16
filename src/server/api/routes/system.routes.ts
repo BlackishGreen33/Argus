@@ -4,11 +4,16 @@ import { z } from "zod";
 
 import { serverMessages } from "@/i18n/server";
 import type { ApiApp } from "@/server/api/types";
+import { requestGo, usesGoBackend } from "@/server/services/go-backend";
 
 const jsonResponse = { description: "JSON response" } as const;
 
 export function registerSystemRoutes(app: ApiApp) {
-  app.get("/health", (c) => c.json({ ok: true, service: "argus", node: process.version }));
+  app.get("/health", async (c) => {
+    const backend = usesGoBackend() ? "go" : "node";
+    if (backend === "go") await requestGo<{ ok: true }>("health");
+    return c.json({ ok: true, service: "argus", node: process.version, backend });
+  });
 
   app.get("/docs", (c) =>
     c.html(

@@ -23,6 +23,9 @@
 | Build            | lint、format、typecheck、unit、production build、E2E                 | package scripts 与 CI                                     | 每个 job 的 run、commit 和环境         |
 | 文档             | 路由、命令、路径、链接、权威范围和语言一致                           | `git diff --check` + 链接检查                             | 变更文件、检查命令和未更新理由         |
 
+
+Go 路径使用 `pnpm test:go` 验证导入解析、权限边界及业务操作。浏览器验收前从 `/api/health` 确认 `backend` 为 `go`。涉及 Postgres 持久化时使用 README 的隔离数据库验收。
+
 ## 记录状态的规则
 
 - “已覆盖”只说明有测试入口，不代表最近一次通过。

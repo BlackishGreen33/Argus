@@ -23,3 +23,14 @@ export function importWorkerUrl() {
   if (url.protocol !== "https:" && url.protocol !== "http:") return null;
   return url.href;
 }
+
+export async function publishImportIfAvailable(jobId: string, actorEmail: string) {
+  const url = importWorkerUrl();
+  if (!qstash || !url) return false;
+  try {
+    await qstash.publishJSON({ url, body: { jobId, actorEmail }, retries: 3 });
+    return true;
+  } catch {
+    return false;
+  }
+}

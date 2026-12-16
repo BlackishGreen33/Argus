@@ -57,6 +57,8 @@ async function main() {
     ADMIN_EMAIL: email,
     DATABASE_URL: database.toString(),
     DIRECT_URL: database.toString(),
+    ARGUS_GO_URL: "",
+    ARGUS_GO_TOKEN: "",
     NEXT_PUBLIC_SUPABASE_URL: auth.toString().replace(/\/$/, ""),
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: key,
     AUTH_GOOGLE_ENABLED: "false",
@@ -65,6 +67,7 @@ async function main() {
     UPSTASH_REDIS_REST_TOKEN: "",
     QSTASH_TOKEN: "",
     QSTASH_URL: "",
+    IMPORT_WORKER_URL: "",
     QSTASH_CURRENT_SIGNING_KEY: "",
     QSTASH_NEXT_SIGNING_KEY: "",
     NEXT_TELEMETRY_DISABLED: "1",
@@ -92,19 +95,15 @@ async function main() {
   }
 
   async function startServer() {
-    server = spawn(
-      process.execPath,
-      ["node_modules/next/dist/bin/next", "dev", "--hostname", "localhost", "--port", "3111"],
-      {
-        env,
-        detached: true,
-        stdio: ["ignore", serverLog, serverLog],
-      },
-    );
+    server = spawn(process.execPath, ["scripts/next-with-go.mjs", "dev", "--hostname", "localhost", "--port", "3111"], {
+      env,
+      detached: true,
+      stdio: ["ignore", serverLog, serverLog],
+    });
     for (let attempt = 0; attempt < 90; attempt += 1) {
       assert.equal(server.exitCode, null, "Next server exited; inspect server.log");
       const response = await fetch(`${baseURL}/api/health`, { signal: AbortSignal.timeout(2000) }).catch(() => null);
-      if (response?.ok) return;
+      if (response?.ok && (await response.json()).backend === "go") return;
       await delay(1000);
     }
     throw new Error("Next server did not become healthy");

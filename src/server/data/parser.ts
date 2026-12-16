@@ -211,8 +211,8 @@ export function parseCves(sql: string): ParsedCve[] {
 
 export async function loadSourceData() {
   const [componentSql, cveSql] = await Promise.all([
-    readFile(path.join(process.cwd(), "data", "source", "comp.sql"), "utf8"),
-    readFile(path.join(process.cwd(), "data", "source", "vul.sql"), "utf8"),
+    readFile(path.join(process.cwd(), "backend", "source", "comp.sql"), "utf8"),
+    readFile(path.join(process.cwd(), "backend", "source", "vul.sql"), "utf8"),
   ]);
 
   return {

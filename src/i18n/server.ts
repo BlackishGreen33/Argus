@@ -34,6 +34,11 @@ export const serverMessages = {
     createComponent: "Create component",
     openApiJson: "OpenAPI JSON",
     tryEndpoints: "Try",
+    goBackendUnavailable: "Go 后端暂时不可用",
+    goBackendFailed: "Go 后端处理失败",
+    goBackendInvalidResponse: "Go 后端返回无效响应",
+    invalidRequest: "请求字段无效",
+    internalError: "服务器处理请求失败",
   },
   import: {
     previewReady: "来源资料可供预览",

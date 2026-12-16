@@ -4,7 +4,7 @@ src/generated
 playwright-report
 test-results
 public/*.png
-data/source/*.sql
+backend/source/*.sql
 pnpm-lock.yaml
 *.md
 .env*

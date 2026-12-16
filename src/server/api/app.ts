@@ -8,8 +8,17 @@ import { registerComponentRoutes } from "@/server/api/routes/component.routes";
 import { registerCveRoutes } from "@/server/api/routes/cve.routes";
 import { registerImportRoutes } from "@/server/api/routes/import.routes";
 import { registerOpenApiPaths, registerSystemRoutes } from "@/server/api/routes/system.routes";
+import { GoBackendError } from "@/server/services/go-backend";
 
 export const app = new OpenAPIHono().basePath("/api");
+
+app.onError((error, c) => {
+  if (error instanceof GoBackendError) {
+    return c.json({ ok: false, error: { message: error.message } }, error.status);
+  }
+  console.error(error);
+  return c.json({ ok: false, error: { message: serverMessages.api.internalError } }, 500);
+});
 
 registerSystemRoutes(app);
 registerAuthRoutes(app);

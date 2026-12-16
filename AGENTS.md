@@ -51,9 +51,9 @@ Argus 是面向 DevSecOps 和安全审查人员的漏洞分流工作台。它整
 
 ## 技术与依赖边界
 
-- Node.js 24、pnpm 12.6.0、Next.js 16 App Router、Turbopack、Tailwind CSS。
-- Next adapter 位于 `src/app/api/[[...route]]/route.ts`；Hono 组合和路由位于 `src/server/api/`，输入在 API 边界用 Zod 验证。
-- Supabase Postgres + Prisma 7；Supabase Auth 使用 `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`，不使用 service role key 或 `sb_secret`。
+- Node.js 24、pnpm 12.6.0、Next.js 16.5 App Router、Turbopack、Tailwind CSS；业务服务使用 Go 1.25+。
+- Next adapter 位于 `src/app/api/[[...route]]/route.ts`；Hono 在 `src/server/api/` 验证权限及输入，并通过令牌认证的私有 HTTP 将业务操作交给 `backend/`。
+- Prisma 7 管理 Supabase Postgres 的 schema、迁移和 seed，Go 通过 pgx 操作同一模型。Supabase Auth 使用 `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`，不使用 service role key 或 `sb_secret`。
 - QStash 和 Upstash Redis 都是可选整合。没有 QStash 时导入走同步 fallback；没有 Redis 时不能阻塞页面读取。
 - Vercel Hobby 是展示部署目标。公开环境的变量只能在平台 Secret／Environment Variables 中配置。
 
@@ -68,16 +68,17 @@ src/
 ├── i18n/                        # 客户端与服务端文案资源
 ├── server/
 │   ├── api/                     # Hono 组合、route、schema 和 response 边界
-│   ├── services/                # 按领域组织的业务流程和数据操作
+│   ├── services/                # Go 客户端和 Node 单服务回退
 │   ├── data/                    # parser 和 Demo 数据
 │   ├── db/                      # Prisma client
 │   ├── cache/                   # Redis 可选加速层
 │   └── jobs/                    # QStash 与导入 worker
 ├── types/                       # 前后端共享 contract
 └── utils/                       # 无副作用的格式化和 label 映射
+backend/                         # Go 业务服务和嵌入的 SQL 来源
 ```
 
-Client component 不得直接 import `prisma`、Node.js API 或 server-only store；跨边界必须经过 `/api/*`。`NEXT_PUBLIC_*` 只存放可公开值，数据库连接、QStash token 和管理员设定只能在 server 端读取。
+Client component 不得直接 import `prisma`、Node.js API 或 server-only store；跨边界必须经过 `/api/*`。`NEXT_PUBLIC_*` 只存放可公开值，数据库连接、Go 私有地址及令牌、QStash token 和管理员设定只能在 server 端读取。启用 Go 后，服务不可用时返回错误，避免同一写入进入两个后端。
 
 ## 数据与安全不变量
 
@@ -101,7 +102,7 @@ Client component 不得直接 import `prisma`、Node.js API 或 server-only stor
 | ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
 | `src/app/`、`src/components/`、`src/client/`、`src/i18n/`、`src/constants/theme.ts`、`src/app/globals.scss`、`src/app/tailwind.css` | `DESIGN.md`；涉及使用流程时检查 `README.md`；测试变化检查 `docs/test-matrix.md`                      | 页面、交互、文案、主题、响应式、权限展示或状态变化        |
 | `src/app/api/`、`src/server/api/`、`src/server/services/`、`src/server/auth.ts`                                                     | `README.md`、`AGENTS.md`；长期边界或取舍检查 `docs/decisions.md`；行为验证检查 `docs/test-matrix.md` | API、权限、response contract、导入、审计或服务边界变化    |
-| `src/server/data/`、`src/server/db/`、`src/server/cache/`、`src/server/jobs/`、`prisma/`、`data/source/`                            | `README.md`、`AGENTS.md`、`docs/test-matrix.md`；连接或回退风险检查 `docs/risk-register.md`          | schema、migration、seed、来源字段、缓存、队列或持久化变化 |
+| `src/server/data/`、`src/server/db/`、`src/server/cache/`、`src/server/jobs/`、`prisma/`、`backend/`                            | `README.md`、`AGENTS.md`、`docs/test-matrix.md`；连接或回退风险检查 `docs/risk-register.md`          | schema、migration、seed、来源字段、缓存、队列或持久化变化 |
 | `.env.example`、`package.json`、`prisma.config.ts`、`.github/workflows/`、`vitest.config.ts`、`playwright.config.ts`                | `README.md`、`AGENTS.md`、`docs/test-matrix.md`、`docs/release-checklist.md`                         | 安装、命令、环境变量、CI、测试入口或部署前提变化          |
 | `tests/`、`e2e/`                                                                                                                    | `docs/test-matrix.md`；发布覆盖变化检查 `docs/release-checklist.md`                                  | 新增、删除或改变验证场景                                  |
 | `README.md`、`DESIGN.md` 或 `docs/`                                                                                                 | 受影响的反向链接和本文件路由表                                                                       | 文件职责、标题、链接、权威范围或语言变化                  |
@@ -115,6 +116,7 @@ pnpm lint
 pnpm format:check
 pnpm typecheck
 pnpm test
+pnpm test:go
 pnpm test:e2e
 pnpm build
 ```

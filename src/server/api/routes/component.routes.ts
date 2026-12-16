@@ -5,6 +5,7 @@ import { requireAdmin } from "@/server/api/helpers";
 import { candidateStatusSchema, componentSchema } from "@/server/api/schemas";
 import type { ApiApp } from "@/server/api/types";
 import { invalidateCache, withCache } from "@/server/cache/redis";
+import { GoBackendError } from "@/server/services/go-backend";
 import {
   createComponent,
   deleteComponent,
@@ -37,6 +38,7 @@ export function registerComponentRoutes(app: ApiApp) {
       await invalidateCache();
       return c.json({ data }, 201);
     } catch (error) {
+      if (error instanceof GoBackendError) throw error;
       return c.json(
         {
           ok: false,

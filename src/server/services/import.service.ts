@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { serverMessages } from "@/i18n/server";
 import { findCandidateComponents, loadSourceData, type ParsedComponent, type ParsedCve } from "@/server/data/parser";
 import { prisma } from "@/server/db/prisma";
-import { importWorkerUrl, qstash } from "@/server/jobs/qstash";
+import { publishImportIfAvailable } from "@/server/jobs/qstash";
 import { recordAudit, safeArray, serializeImportJob, store, useDatabase } from "@/server/services/store.shared";
 import type { ComponentRecord, ImportJob } from "@/types/domain";
 
@@ -93,19 +93,7 @@ function importSummary(source: Awaited<ReturnType<typeof loadSourceData>>) {
 }
 
 async function enqueueImport(id: string, actorEmail: string) {
-  if (!useDatabase) {
-    await prepareImportJob(id, actorEmail);
-    return;
-  }
-  const url = importWorkerUrl();
-  if (qstash && url) {
-    try {
-      await qstash.publishJSON({ url, body: { jobId: id, actorEmail }, retries: 3 });
-      return;
-    } catch {
-      // Fall back to the local worker when QStash is unavailable during a demo.
-    }
-  }
+  if (useDatabase && (await publishImportIfAvailable(id, actorEmail))) return;
   await prepareImportJob(id, actorEmail);
 }
 
