@@ -8,8 +8,8 @@ import (
 	"log"
 	"os"
 
-	"argus/backend"
-	"argus/backend/source"
+	"argus/src/server/source"
+	"argus/src/server/store"
 )
 
 func main() {
@@ -30,7 +30,7 @@ func main() {
 		}
 		return
 	}
-	if err := backend.Seed(context.Background(), data); err != nil {
+	if err := store.Seed(context.Background(), data); err != nil {
 		log.Fatal(err)
 	}
 	fmt.Printf("Seeded %d components and %d CVEs (%s).\n", len(data.Components), len(data.CVEs), data.Checksum)

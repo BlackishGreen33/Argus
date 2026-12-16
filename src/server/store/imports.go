@@ -1,4 +1,4 @@
-package backend
+package store
 
 import (
 	"context"
@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"argus/backend/source"
+	"argus/src/server/source"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -19,8 +19,8 @@ const importDataset = "comp.sql + vul.sql"
 const importColumns = `id, dataset, status, "sourceChecksum", summary, "sampleDiffs",
 	"errorMessage", "retryCount", "createdBy", "createdAt", "startedAt", "finishedAt"`
 
-func scanImportJob(row pgx.Row) (*importJob, error) {
-	var job importJob
+func scanImportJob(row pgx.Row) (*ImportJob, error) {
+	var job ImportJob
 	var createdAt time.Time
 	var startedAt, finishedAt *time.Time
 	err := row.Scan(&job.ID, &job.Dataset, &job.Status, &job.SourceChecksum, &job.Summary,
@@ -41,48 +41,48 @@ func scanImportJob(row pgx.Row) (*importJob, error) {
 	return &job, nil
 }
 
-func (s *store) getImportJob(ctx context.Context, input idRequest) (*importJob, error) {
+func (s *Store) GetImportJob(ctx context.Context, id string) (*ImportJob, error) {
 	if s.db != nil {
-		if input.ID == "" {
+		if id == "" {
 			return scanImportJob(s.db.QueryRow(ctx, `SELECT `+importColumns+` FROM "ImportJob" ORDER BY "createdAt" DESC LIMIT 1`))
 		}
-		return readImportJob(ctx, s.db, input.ID)
+		return readImportJob(ctx, s.db, id)
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if i := s.demoImportIndex(input.ID); i >= 0 {
+	if i := s.demoImportIndex(id); i >= 0 {
 		job := s.demo.Imports[i]
 		return &job, nil
 	}
 	return nil, nil
 }
 
-func readImportJob(ctx context.Context, db queryer, id string) (*importJob, error) {
+func readImportJob(ctx context.Context, db queryer, id string) (*ImportJob, error) {
 	return scanImportJob(db.QueryRow(ctx, `SELECT `+importColumns+` FROM "ImportJob" WHERE id = $1`, id))
 }
 
-func (s *store) demoImportIndex(id string) int {
+func (s *Store) demoImportIndex(id string) int {
 	if id == "" && len(s.demo.Imports) > 0 {
 		return 0
 	}
-	return slices.IndexFunc(s.demo.Imports, func(job importJob) bool { return job.ID == id })
+	return slices.IndexFunc(s.demo.Imports, func(job ImportJob) bool { return job.ID == id })
 }
 
-func (s *store) createImportJob(ctx context.Context, input actorRequest) (*importJob, error) {
-	job := importJob{ID: newID(), Dataset: importDataset, Status: "QUEUED",
-		CreatedBy: &input.ActorEmail, CreatedAt: timestamp(time.Now())}
-	event := importAudit(job.ID, input.ActorEmail, "IMPORT_QUEUED", nil)
+func (s *Store) CreateImportJob(ctx context.Context, actor string) (*ImportJob, error) {
+	job := ImportJob{ID: newID(), Dataset: importDataset, Status: "QUEUED",
+		CreatedBy: &actor, CreatedAt: timestamp(time.Now())}
+	event := importAudit(job.ID, actor, "IMPORT_QUEUED", nil)
 	if s.db == nil {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		s.demo.Imports = append([]importJob{job}, s.demo.Imports...)
+		s.demo.Imports = append([]ImportJob{job}, s.demo.Imports...)
 		s.writeDemoAudit(event)
 		return &job, nil
 	}
 	event.Metadata = map[string]any{"dataset": importDataset}
-	return inTx(ctx, s.db, func(tx pgx.Tx) (*importJob, error) {
+	return inTx(ctx, s.db, func(tx pgx.Tx) (*ImportJob, error) {
 		job, err := scanImportJob(tx.QueryRow(ctx, `INSERT INTO "ImportJob" (id, "createdBy")
-			VALUES ($1, $2) RETURNING `+importColumns, job.ID, input.ActorEmail))
+			VALUES ($1, $2) RETURNING `+importColumns, job.ID, actor))
 		if err != nil {
 			return nil, err
 		}
@@ -90,7 +90,7 @@ func (s *store) createImportJob(ctx context.Context, input actorRequest) (*impor
 	})
 }
 
-func (s *store) retryImportJob(ctx context.Context, input mutationRequest) (*importJob, error) {
+func (s *Store) RetryImportJob(ctx context.Context, input Mutation) (*ImportJob, error) {
 	event := importAudit(input.ID, input.ActorEmail, "IMPORT_QUEUED", map[string]any{"retry": true})
 	if s.db == nil {
 		s.mu.Lock()
@@ -107,7 +107,7 @@ func (s *store) retryImportJob(ctx context.Context, input mutationRequest) (*imp
 		s.writeDemoAudit(event)
 		return &job, nil
 	}
-	return inTx(ctx, s.db, func(tx pgx.Tx) (*importJob, error) {
+	return inTx(ctx, s.db, func(tx pgx.Tx) (*ImportJob, error) {
 		job, err := scanImportJob(tx.QueryRow(ctx, `UPDATE "ImportJob"
 			SET "retryCount" = "retryCount" + 1, status = 'QUEUED', "errorMessage" = NULL
 			WHERE id = $1 RETURNING `+importColumns, input.ID))
@@ -118,12 +118,12 @@ func (s *store) retryImportJob(ctx context.Context, input mutationRequest) (*imp
 	})
 }
 
-func (s *store) prepareImportJob(ctx context.Context, input mutationRequest) (*importJob, error) {
+func (s *Store) PrepareImportJob(ctx context.Context, input Mutation) (*ImportJob, error) {
 	if s.db == nil {
 		return s.demoImportWork(input, []string{"QUEUED", "RUNNING"}, "IMPORT_FAILED", "导入失败", s.prepareDemoImport)
 	}
 	return s.importWork(ctx, input, []string{"QUEUED", "RUNNING"}, "IMPORT_FAILED", "导入失败",
-		func(tx pgx.Tx, job *importJob) error {
+		func(tx pgx.Tx, job *ImportJob) error {
 			if _, err := tx.Exec(ctx, `UPDATE "ImportJob"
 				SET status = 'RUNNING', "startedAt" = now() AT TIME ZONE 'UTC', "errorMessage" = NULL WHERE id = $1`,
 				input.ID); err != nil {
@@ -148,12 +148,12 @@ func (s *store) prepareImportJob(ctx context.Context, input mutationRequest) (*i
 		})
 }
 
-func (s *store) mergeImportJob(ctx context.Context, input mutationRequest) (*importJob, error) {
+func (s *Store) MergeImportJob(ctx context.Context, input Mutation) (*ImportJob, error) {
 	if s.db == nil {
 		return s.demoImportWork(input, []string{"PREVIEW_READY"}, "IMPORT_MERGE_FAILED", "合并失败", s.mergeDemoImport)
 	}
 	return s.importWork(ctx, input, []string{"PREVIEW_READY"}, "IMPORT_MERGE_FAILED", "合并失败",
-		func(tx pgx.Tx, job *importJob) error {
+		func(tx pgx.Tx, job *ImportJob) error {
 			data, err := readImportStage(ctx, tx, input.ID)
 			if err != nil {
 				return err
@@ -179,11 +179,11 @@ func (s *store) mergeImportJob(ctx context.Context, input mutationRequest) (*imp
 		})
 }
 
-func (s *store) importWork(
-	ctx context.Context, input mutationRequest, allowed []string, failAction, failMessage string,
-	apply func(pgx.Tx, *importJob) error,
-) (*importJob, error) {
-	return inTx(ctx, s.db, func(tx pgx.Tx) (*importJob, error) {
+func (s *Store) importWork(
+	ctx context.Context, input Mutation, allowed []string, failAction, failMessage string,
+	apply func(pgx.Tx, *ImportJob) error,
+) (*ImportJob, error) {
+	return inTx(ctx, s.db, func(tx pgx.Tx) (*ImportJob, error) {
 		job, err := scanImportJob(tx.QueryRow(ctx, `SELECT `+importColumns+` FROM "ImportJob" WHERE id = $1 FOR UPDATE`, input.ID))
 		if err != nil || job == nil || !slices.Contains(allowed, job.Status) {
 			return job, err
@@ -208,10 +208,10 @@ func (s *store) importWork(
 	})
 }
 
-func (s *store) demoImportWork(
-	input mutationRequest, allowed []string, failAction, failMessage string,
-	apply func(*importJob, source.Data, string),
-) (*importJob, error) {
+func (s *Store) demoImportWork(
+	input Mutation, allowed []string, failAction, failMessage string,
+	apply func(*ImportJob, source.Data, string),
+) (*ImportJob, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	i := s.demoImportIndex(input.ID)
@@ -236,7 +236,7 @@ func (s *store) demoImportWork(
 	return &job, nil
 }
 
-func (s *store) prepareDemoImport(job *importJob, data source.Data, actor string) {
+func (s *Store) prepareDemoImport(job *ImportJob, data source.Data, actor string) {
 	job.Status = "PREVIEW_READY"
 	job.StartedAt = ptr(timestamp(time.Now()))
 	job.ErrorMessage = nil
@@ -245,7 +245,7 @@ func (s *store) prepareDemoImport(job *importJob, data source.Data, actor string
 	s.writeDemoAudit(importAudit(job.ID, actor, "IMPORT_PREVIEW_READY", importMetadata(job.Summary)))
 }
 
-func (s *store) mergeDemoImport(job *importJob, data source.Data, actor string) {
+func (s *Store) mergeDemoImport(job *ImportJob, data source.Data, actor string) {
 	componentIndex := make(map[string]int, len(s.demo.Components))
 	for i, record := range s.demo.Components {
 		componentIndex[record.PURL] = i
@@ -276,18 +276,18 @@ func (s *store) mergeDemoImport(job *importJob, data source.Data, actor string) 
 			record.Candidates = slices.Clone(existing.Candidates)
 		}
 		linked := make(map[string]bool, len(record.Candidates))
-		for _, candidate := range record.Candidates {
-			linked[candidate.ComponentPURL] = true
+		for _, existing := range record.Candidates {
+			linked[existing.ComponentPURL] = true
 		}
-		for _, component := range source.Match(item, data.Components) {
-			if !linked[component.PURL] {
-				record.Candidates = append(record.Candidates, candidate{
-					ID: newID(), ComponentPURL: component.PURL,
-					ComponentName: strings.TrimSpace(valueOr(component.Vendor, "") + " " + component.Name),
-					CPE:           component.CPE, MatchReason: "triage.matchReasonPrefix",
+		for _, matched := range source.Match(item, data.Components) {
+			if !linked[matched.PURL] {
+				record.Candidates = append(record.Candidates, Candidate{
+					ID: newID(), ComponentPURL: matched.PURL,
+					ComponentName: strings.TrimSpace(valueOr(matched.Vendor, "") + " " + matched.Name),
+					CPE:           matched.CPE, MatchReason: "triage.matchReasonPrefix",
 					Status: "CANDIDATE", Confidence: ptr(0.68),
 				})
-				linked[component.PURL] = true
+				linked[matched.PURL] = true
 			}
 		}
 		if i, exists := cveIndex[item.CVEID]; exists {
@@ -302,8 +302,8 @@ func (s *store) mergeDemoImport(job *importJob, data source.Data, actor string) 
 	s.writeDemoAudit(importAudit(job.ID, actor, "IMPORT_MERGED", importMetadata(job.Summary)))
 }
 
-func importAudit(id, actor, action string, metadata map[string]any) auditEvent {
-	return auditEvent{Action: action, ActorEmail: &actor, TargetType: ptr("IMPORT_JOB"), TargetID: &id, Metadata: metadata}
+func importAudit(id, actor, action string, metadata map[string]any) AuditEvent {
+	return AuditEvent{Action: action, ActorEmail: &actor, TargetType: ptr("IMPORT_JOB"), TargetID: &id, Metadata: metadata}
 }
 
 func importPreview(data source.Data) (map[string]int, []map[string]string) {
@@ -399,8 +399,8 @@ func readImportStage(ctx context.Context, tx pgx.Tx, id string) (source.Data, er
 	return data, rows.Err()
 }
 
-func importedComponent(item source.Component) component {
-	return component{
+func importedComponent(item source.Component) Component {
+	return Component{
 		PURL: item.PURL, CPE: item.CPE, Type: item.Type, Vendor: item.Vendor,
 		Name: item.Name, Version: item.Version, License: item.License,
 		Description: item.Description, Repository: item.Repository,
@@ -408,15 +408,15 @@ func importedComponent(item source.Component) component {
 	}
 }
 
-func importedCVE(item source.CVE) cve {
-	return cve{
+func importedCVE(item source.CVE) CVE {
+	return CVE{
 		ID: newID(), CVEID: item.CVEID, SourceID: item.SourceID, SourceName: item.SourceName,
 		SourcePublishDate: item.SourcePublishDate, SourceUpdateDate: item.SourceUpdateDate,
 		SourceLink: item.SourceLink, Title: item.Title, Description: item.Description,
 		AffectedVersions: source.Array(item.AffectedVersion),
 		CVSSScoreV4:      item.CVSSScoreV4, CVSSScoreV3: item.CVSSScoreV3, CVSSScoreV2: item.CVSSScoreV2,
 		Severity: item.Severity, Type: item.Type, CWEIDs: source.Array(item.CWEID),
-		TriageStatus: "PENDING", History: []auditEvent{}, Candidates: []candidate{},
+		TriageStatus: "PENDING", History: []AuditEvent{}, Candidates: []Candidate{},
 	}
 }
 
@@ -441,7 +441,7 @@ type stagedCandidate struct {
 }
 
 func applyStage(ctx context.Context, tx pgx.Tx, data source.Data, markMissing bool) error {
-	components := make([]component, 0, len(data.Components))
+	components := make([]Component, 0, len(data.Components))
 	componentKeys := make([]string, 0, len(data.Components))
 	for _, item := range data.Components {
 		record := importedComponent(item)
@@ -451,7 +451,7 @@ func applyStage(ctx context.Context, tx pgx.Tx, data source.Data, markMissing bo
 		componentKeys = append(componentKeys, record.PURL)
 	}
 
-	cves := make([]cve, 0, len(data.CVEs))
+	cves := make([]CVE, 0, len(data.CVEs))
 	cveKeys := make([]string, 0, len(data.CVEs))
 	candidates := make([]stagedCandidate, 0)
 	for _, item := range data.CVEs {
@@ -460,8 +460,8 @@ func applyStage(ctx context.Context, tx pgx.Tx, data source.Data, markMissing bo
 		record.SourceUpdateDate = parseSourceTimestamp(record.SourceUpdateDate)
 		cves = append(cves, record)
 		cveKeys = append(cveKeys, record.CVEID)
-		for _, component := range source.Match(item, data.Components) {
-			candidates = append(candidates, stagedCandidate{newID(), item.CVEID, component.PURL})
+		for _, matched := range source.Match(item, data.Components) {
+			candidates = append(candidates, stagedCandidate{newID(), item.CVEID, matched.PURL})
 		}
 	}
 

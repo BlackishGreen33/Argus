@@ -1,9 +1,9 @@
-package backend
+package store
 
 import (
 	"context"
 
-	"argus/backend/source"
+	"argus/src/server/source"
 
 	"github.com/jackc/pgx/v5"
 )

@@ -61,7 +61,7 @@ Argus 把来源字段、评分、影响范围和组件关系放进同一条审�
 | Deploy   | Vercel Hobby                                      | 面向公开展示，不承诺生产 SLA                              |
 | Quality  | Vitest、Playwright、GitHub Actions                | 命令和覆盖范围见 [测试矩阵](./docs/test-matrix.md)        |
 
-后端技术取舍记录在 [后端契约](./backend/BUSINESS.md)，本表只帮助读者选择运行路径。
+后端技术取舍记录在 [后端契约](./src/server/BUSINESS.md)，本表只帮助读者选择运行路径。
 
 ## 快速开始
 
@@ -89,7 +89,7 @@ pnpm db:generate
 pnpm dev
 ```
 
-打开 <http://localhost:3000>。`pnpm dev` 会启动 Next.js 和它管理的原生 Go 路由。检查 `/api/health` 的 `backend: "go"` 可以确认后端。模板默认使用 `DEMO_MODE=true`，无需数据库即可浏览 6 个 Component 和 12 条示范 CVE。示范数据只用于体验交互，不代表真实安全公告；`backend/source/` 另有内置 SQL 来源数据。
+打开 <http://localhost:3000>。`pnpm dev` 会启动 Next.js 和它管理的原生 Go 路由。检查 `/api/health` 的 `backend: "go"` 可以确认后端。模板默认使用 `DEMO_MODE=true`，无需数据库即可浏览 6 个 Component 和 12 条示范 CVE。示范数据只用于体验交互，不代表真实安全公告；`src/server/source/` 另有内置 SQL 来源数据。
 
 Demo mode 的修改保存在内存中，服务重启后恢复。需要持久化和真实 Admin 权限时，按下节配置 Supabase，并设 `DEMO_MODE=false`。
 
@@ -193,7 +193,7 @@ Next.js 16.5 通过 `experimental.goRoutes` 编译 [API adapter](./src/app/api/%
 
 ## 数据与架构
 
-来源文件是 `backend/source/comp.sql` 和 `backend/source/vul.sql`。前端经 `src/client/http.ts` 调用 `/api/*`。单一 Next.js 原生 Go 路由将请求交给 `backend/api.go`，后端按 Auth、资源和导入注册处理器。SQL 来源编译时嵌入 Go。
+来源文件是 `src/server/source/comp.sql` 和 `src/server/source/vul.sql`。前端经 `src/client/http.ts` 调用 `/api/*`。单一 Next.js 原生 Go 路由将请求交给 `src/server/api/`，由各领域的处理器验证请求、调用对应服务并返回响应。SQL 来源编译时嵌入 Go。
 
 在 Overview 的“内建数据刷新”区，Admin 可点“读取来源”生成预览。所有用户都可以点“查看来源样本”，查看 `vul.sql` 的首个 CVE 编号和 `comp.sql` 的首个组件 PURL。Admin 点“合并更新”会将本次读取的整批来源记录写入工作台。
 
@@ -216,7 +216,7 @@ sequenceDiagram
   G-->>U: SUCCEEDED
 ```
 
-持久化模型在 `prisma/schema.prisma`，Go 路由验证输入并返回与 `src/types/domain.ts` 对应的响应。详情见 [后端契约](./backend/BUSINESS.md)。
+持久化模型在 `prisma/schema.prisma`，Go 路由验证输入并返回与 `src/types/domain.ts` 对应的响应。详情见 [后端契约](./src/server/BUSINESS.md)。
 
 ## API 快速摘要
 
@@ -231,7 +231,7 @@ sequenceDiagram
 | Overview and audit | `GET /api/overview`、`GET /api/audit-events`                                                                                                                                           |
 | Import             | `POST /api/imports`、`GET /api/imports/:id`、`POST /api/imports/:id/merge`、`POST /api/imports/:id/retry`、`POST /api/import-worker`                                                   |
 
-Guest 可执行只读 GET；Admin 才能执行 mutation、批量状态和导入操作。Go 用 Supabase 验证会话并判断 Admin 权限。路由入口见 `backend/api.go`，OpenAPI 由 `backend/openapi.json` 提供。
+Guest 可执行只读 GET；Admin 才能执行 mutation、批量状态和导入操作。Go 用 Supabase 验证会话并判断 Admin 权限。Go 路由由 `src/server/api/app.go` 注册，OpenAPI 由 `src/server/api/openapi.json` 提供。
 
 ## 开发与验证
 
@@ -270,7 +270,7 @@ pnpm exec playwright install chromium
 pnpm exec tsx scripts/verify-database.ts
 ```
 
-脚本只接受 localhost／127.0.0.1 和指定数据库名，在端口 3111 启停自己的 Next.js 和 Go 服务，不改写 `.env.local`。它注册临时 Auth 账号，通过真实页面执行 CVE 查询／修改／删除与 Maven Component CRUD，以 HTTP 响应和直接 SQL 核对写入，再重启两次验证持久化及审计记录。HTTP、SQL、截图和日志保存在 `output/database-verification/<run-id>/`，不保存密码、Cookie 或令牌。
+脚本只接受 localhost／127.0.0.1 和指定数据库名，在端口 3111 启停带原生 Go 路由的 Next.js，不改写 `.env.local`。它注册临时 Auth 账号，通过真实页面执行 CVE 查询／修改／删除与 Maven Component CRUD，以 HTTP 响应和直接 SQL 核对写入，再重启两次验证持久化及审计记录。HTTP、SQL、截图和日志保存在 `output/database-verification/<run-id>/`，不保存密码、Cookie 或令牌。
 
 **这是破坏性测试，只能使用可丢弃数据库。** 验收会删除一条来源 CVE；临时组件创建后删除，临时 Auth 账号留在隔离堆栈中。重跑前先重新 seed，验收结束后可销毁该测试堆栈。不要将这些测试变量指向日常开发或正式环境。
 
@@ -278,7 +278,7 @@ pnpm exec tsx scripts/verify-database.ts
 
 部署前确认：
 
-- 仓库包含 `backend/source/comp.sql` 和 `backend/source/vul.sql`。
+- 仓库包含 `src/server/source/comp.sql` 和 `src/server/source/vul.sql`。
 - `DEMO_MODE=true` 只适合公开体验，数据修改不持久化，也不提供真实单管理员认证。
 - 真实持久化部署已填写 `DATABASE_URL`、`DIRECT_URL` 和 Supabase 变量。
 - 使用 QStash 时已填写 Upstash API 地址、token、两把签名密钥和 Argus 的公网 `IMPORT_WORKER_URL`。
@@ -293,7 +293,7 @@ Argus/
 ├── src/components/             # 页面切片与 UI
 ├── src/constants/              # 状态、分页、主题和产品常量
 ├── src/i18n/                   # 客户端与服务端文案
-├── backend/                    # Go API、权限、业务读写与来源 SQL
+├── src/server/                 # 按职责组织的 Go 后端包
 ├── cmd/argus-seed/             # Go 数据初始化命令
 ├── prisma/                     # schema 与 migration
 ├── tests/                      # Vitest
@@ -310,7 +310,7 @@ Argus/
 | 代理规则、文档路由、数据和安全不变量 | [AGENTS.md](./AGENTS.md)                                 |
 | UI 视觉与交互契约                    | [DESIGN.md](./DESIGN.md)                                 |
 | 当前范围、里程碑和交付要求           | [docs/plan.md](./docs/plan.md)                           |
-| 后端结构、权限、导入与验证           | [backend/BUSINESS.md](./backend/BUSINESS.md)              |
+| 后端结构、权限、导入与验证           | [src/server/BUSINESS.md](./src/server/BUSINESS.md)              |
 | 验证覆盖与证据                       | [docs/test-matrix.md](./docs/test-matrix.md)             |
 | 发布门槛                             | [docs/release-checklist.md](./docs/release-checklist.md) |
 | 风险登记                             | [docs/risk-register.md](./docs/risk-register.md)         |

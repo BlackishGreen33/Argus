@@ -1,4 +1,4 @@
-package backend
+package auth
 
 import (
 	"bytes"
@@ -47,7 +47,7 @@ func (e authFailure) endsSession() bool {
 	return false
 }
 
-func (a *authService) readSession(r *http.Request) supabaseSession {
+func (a *Service) readSession(r *http.Request) supabaseSession {
 	var session supabaseSession
 	if json.Unmarshal(readAuthStorage(r, a.sessionKey), &session) != nil {
 		return supabaseSession{}
@@ -55,11 +55,11 @@ func (a *authService) readSession(r *http.Request) supabaseSession {
 	return session
 }
 
-func (a *authService) refresh(ctx context.Context, session supabaseSession) (supabaseSession, []byte, *authFailure) {
+func (a *Service) refresh(ctx context.Context, session supabaseSession) (supabaseSession, []byte, *authFailure) {
 	return a.token(ctx, "refresh_token", map[string]string{"refresh_token": session.RefreshToken})
 }
 
-func (a *authService) token(ctx context.Context, grant string, body map[string]string) (supabaseSession, []byte, *authFailure) {
+func (a *Service) token(ctx context.Context, grant string, body map[string]string) (supabaseSession, []byte, *authFailure) {
 	raw, failure := a.authRequest(ctx, http.MethodPost, "/token?grant_type="+grant, "", body)
 	if failure != nil {
 		return supabaseSession{}, nil, failure
@@ -87,7 +87,7 @@ func (a *authService) token(ctx context.Context, grant string, body map[string]s
 	return session, raw, nil
 }
 
-func (a *authService) verifiedEmail(ctx context.Context, accessToken string) (string, *authFailure) {
+func (a *Service) verifiedEmail(ctx context.Context, accessToken string) (string, *authFailure) {
 	raw, failure := a.authRequest(ctx, http.MethodGet, "/user", accessToken, nil)
 	if failure != nil {
 		return "", failure
@@ -107,7 +107,7 @@ func (a *authService) verifiedEmail(ctx context.Context, accessToken string) (st
 	return result.Email, nil
 }
 
-func (a *authService) authRequest(
+func (a *Service) authRequest(
 	ctx context.Context, method, path, accessToken string, body map[string]string,
 ) ([]byte, *authFailure) {
 	var input io.Reader
@@ -178,7 +178,7 @@ func authCacheHeaders(w http.ResponseWriter) {
 func setArgusCookie(w http.ResponseWriter, r *http.Request, name, value string, age int) {
 	http.SetCookie(w, &http.Cookie{
 		Name: name, Value: value, Path: "/", MaxAge: age, SameSite: http.SameSiteLaxMode,
-		HttpOnly: true, Secure: strings.HasPrefix(effectiveOrigin(r), "https://"),
+		HttpOnly: true, Secure: strings.HasPrefix(Origin(r), "https://"),
 	})
 }
 
@@ -259,7 +259,7 @@ func writeAuthStorage(w http.ResponseWriter, r *http.Request, key string, raw []
 	}
 }
 
-func (a *authService) clearVerifiers(w http.ResponseWriter, r *http.Request) {
+func (a *Service) clearVerifiers(w http.ResponseWriter, r *http.Request) {
 	for _, cookie := range r.Cookies() {
 		if authStorageName(cookie.Name, a.sessionKey+"-code-verifier") ||
 			authStorageName(cookie.Name, a.sessionKey+"-flows-code-verifier") ||
@@ -269,7 +269,7 @@ func (a *authService) clearVerifiers(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (a *authService) clearSession(w http.ResponseWriter, r *http.Request) {
+func (a *Service) clearSession(w http.ResponseWriter, r *http.Request) {
 	writeAuthStorage(w, r, a.sessionKey, nil)
 	writeAuthStorage(w, r, a.sessionKey+"-user", nil)
 	a.clearVerifiers(w, r)

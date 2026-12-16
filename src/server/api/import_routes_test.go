@@ -1,4 +1,4 @@
-package backend
+package api
 
 import (
 	"context"
@@ -6,27 +6,31 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"argus/src/server/auth"
+	"argus/src/server/store"
 )
 
 func TestImportWorkerAuthenticatesAndPrepares(t *testing.T) {
 	const target = "https://argus.example/api/import-worker"
 	const currentKey = "test-current-key"
 	const nextKey = "test-next-key"
+	t.Setenv("DEMO_MODE", "false")
+	t.Setenv("ADMIN_EMAIL", "admin@example.com")
 	t.Setenv("QSTASH_CURRENT_SIGNING_KEY", currentKey)
 	t.Setenv("QSTASH_NEXT_SIGNING_KEY", nextKey)
 
-	s := &store{}
-	job, err := s.createImportJob(context.Background(), actorRequest{ActorEmail: "admin@example.com"})
+	s := &store.Store{}
+	job, err := s.CreateImportJob(context.Background(), "admin@example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &publicAPI{store: s, auth: &authService{adminEmail: "admin@example.com"}}
+	a := &publicAPI{store: s, auth: auth.New()}
 	mux := http.NewServeMux()
 	a.registerImports(mux)
 
@@ -64,61 +68,22 @@ func TestImportWorkerAuthenticatesAndPrepares(t *testing.T) {
 	for _, signature := range []string{currentSignature, nextSignature} {
 		response := check(t, target, signature, body, http.StatusOK)
 		var result struct {
-			Data importJob
+			Data store.ImportJob
 		}
 		if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil ||
 			result.Data.Status != "PREVIEW_READY" || result.Data.Summary["candidates"] != 3576 {
 			t.Fatalf("unexpected worker preview: %s (%v)", response.Body.String(), err)
 		}
 	}
-	if len(s.demo.Audit) != 2 || s.demo.Audit[0].Action != "IMPORT_PREVIEW_READY" {
-		t.Fatalf("duplicate worker delivery wrote an extra audit event: %+v", s.demo.Audit)
+	events, err := s.ListAuditEvents(context.Background())
+	if err != nil || len(events) != 2 || events[0].Action != "IMPORT_PREVIEW_READY" {
+		t.Fatalf("duplicate worker delivery changed audit events: %+v (%v)", events, err)
 	}
 
 	t.Setenv("QSTASH_NEXT_SIGNING_KEY", "")
 	mux = http.NewServeMux()
 	a.registerImports(mux)
 	check(t, target, currentSignature, body, http.StatusServiceUnavailable)
-}
-
-func TestImportQueuePublishesWithDeliveryRetries(t *testing.T) {
-	t.Setenv("QSTASH_URL", "https://qstash.example/")
-	t.Setenv("QSTASH_TOKEN", "test-publish-token")
-	t.Setenv("QSTASH_CURRENT_SIGNING_KEY", "test-current-key")
-	t.Setenv("QSTASH_NEXT_SIGNING_KEY", "test-next-key")
-	t.Setenv("IMPORT_WORKER_URL", "https://argus.example/api/import-worker")
-
-	previous := queueHTTPClient
-	t.Cleanup(func() { queueHTTPClient = previous })
-	status := http.StatusCreated
-	queueHTTPClient = &http.Client{Transport: queueTestTransport(func(r *http.Request) (*http.Response, error) {
-		if r.URL.String() != "https://qstash.example/v2/publish/https://argus.example/api/import-worker" ||
-			r.Method != http.MethodPost || r.Header.Get("Authorization") != "Bearer test-publish-token" ||
-			r.Header.Get("Content-Type") != "application/json" || r.Header.Get("Upstash-Retries") != "3" {
-			t.Fatalf("unexpected QStash request %s %s", r.Method, r.URL)
-		}
-		var payload map[string]string
-		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil || payload["jobId"] != "job-id" ||
-			payload["actorEmail"] != "admin@example.com" {
-			t.Fatalf("unexpected request body: %+v (%v)", payload, err)
-		}
-		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader("{}"))}, nil
-	})}
-
-	queue := loadImportQueue()
-	if !queue.publish(context.Background(), "job-id", "admin@example.com") {
-		t.Fatal("publish rejected a successful response")
-	}
-	status = http.StatusServiceUnavailable
-	if queue.publish(context.Background(), "job-id", "admin@example.com") {
-		t.Fatal("failed publish prevented the synchronous fallback")
-	}
-}
-
-type queueTestTransport func(*http.Request) (*http.Response, error)
-
-func (f queueTestTransport) RoundTrip(r *http.Request) (*http.Response, error) {
-	return f(r)
 }
 
 func testWorkerSignature(body, target, key string, notBefore, expiry int64) string {

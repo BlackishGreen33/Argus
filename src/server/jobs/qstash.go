@@ -1,4 +1,4 @@
-package backend
+package jobs
 
 import (
 	"bytes"
@@ -14,7 +14,9 @@ import (
 	"time"
 )
 
-type importQueue struct {
+const ImportWorkerPath = "/api/import-worker"
+
+type Queue struct {
 	url     string
 	token   string
 	worker  string
@@ -22,16 +24,16 @@ type importQueue struct {
 	next    []byte
 }
 
-func loadImportQueue() importQueue {
+func Load() Queue {
 	trimEnv := func(key string) string { return strings.TrimSpace(os.Getenv(key)) }
-	queue := importQueue{
+	queue := Queue{
 		token: trimEnv("QSTASH_TOKEN"), current: []byte(trimEnv("QSTASH_CURRENT_SIGNING_KEY")),
 		next: []byte(trimEnv("QSTASH_NEXT_SIGNING_KEY")),
 	}
 	if endpoint := parseQueueURL(trimEnv("QSTASH_URL")); endpoint != nil && endpoint.RawQuery == "" && !endpoint.ForceQuery {
 		queue.url = strings.TrimRight(endpoint.String(), "/")
 	}
-	if worker := parseQueueURL(trimEnv("IMPORT_WORKER_URL")); worker != nil && worker.EscapedPath() == importWorkerPath {
+	if worker := parseQueueURL(trimEnv("IMPORT_WORKER_URL")); worker != nil && worker.EscapedPath() == ImportWorkerPath {
 		queue.worker = worker.String()
 	}
 	return queue
@@ -46,7 +48,7 @@ func parseQueueURL(value string) *url.URL {
 	return parsed
 }
 
-func (q importQueue) verifiesSignatures() bool {
+func (q Queue) VerifiesSignatures() bool {
 	return len(q.current) != 0 && len(q.next) != 0
 }
 
@@ -57,8 +59,8 @@ var queueHTTPClient = &http.Client{
 	},
 }
 
-func (q importQueue) publish(ctx context.Context, id, actor string) bool {
-	if q.url == "" || q.token == "" || q.worker == "" || !q.verifiesSignatures() {
+func (q Queue) Publish(ctx context.Context, id, actor string) bool {
+	if q.url == "" || q.token == "" || q.worker == "" || !q.VerifiesSignatures() {
 		return false
 	}
 	body, err := json.Marshal(map[string]string{"jobId": id, "actorEmail": actor})
@@ -80,8 +82,8 @@ func (q importQueue) publish(ctx context.Context, id, actor string) bool {
 	return response.StatusCode >= 200 && response.StatusCode < 300
 }
 
-func (q importQueue) verify(signature string, body []byte, target string) bool {
-	if !q.verifiesSignatures() || target == "" || len(signature) > 4096 {
+func (q Queue) Verify(signature string, body []byte, target string) bool {
+	if !q.VerifiesSignatures() || target == "" || len(signature) > 4096 {
 		return false
 	}
 	head, rest, ok := strings.Cut(signature, ".")

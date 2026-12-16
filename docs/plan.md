@@ -49,7 +49,7 @@ flowchart LR
 ## 4. 设计和技术边界
 
 - UI 视觉、交互、文案、可及性和浏览器走查属于 [DESIGN.md](../DESIGN.md)。
-- Node、pnpm、Next、Hono、Prisma、Supabase、QStash、Redis 和部署步骤属于 [README.md](../README.md)。
+- Node、pnpm、Next.js、Go、Prisma、Supabase、QStash、Redis 和部署步骤属于 [README.md](../README.md)。
 - 长期技术取舍属于 [docs/decisions.md](./decisions.md)。
 - 机器 contract 以 `prisma/schema.prisma`、`src/types/domain.ts`、`src/constants/status.ts` 和 `src/server/api/schemas.ts` 为准。
 - API 路由以 `src/server/api/routes/` 为准；OpenAPI 是辅助入口，新增路由时仍需检查 README 和测试矩阵。

@@ -1,4 +1,4 @@
-package backend
+package store
 
 import (
 	"context"
@@ -13,7 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type candidate struct {
+type Candidate struct {
 	ID            string   `json:"id"`
 	ComponentPURL string   `json:"componentPurl"`
 	ComponentName string   `json:"componentName"`
@@ -23,7 +23,7 @@ type candidate struct {
 	Confidence    *float64 `json:"confidence"`
 }
 
-type auditEvent struct {
+type AuditEvent struct {
 	ID            string         `json:"id"`
 	Action        string         `json:"action"`
 	ActorEmail    *string        `json:"actorEmail"`
@@ -35,7 +35,7 @@ type auditEvent struct {
 	CreatedAt     string         `json:"createdAt"`
 }
 
-type cve struct {
+type CVE struct {
 	ID                string       `json:"id"`
 	CVEID             string       `json:"cveId"`
 	SourceID          string       `json:"sourceId"`
@@ -54,11 +54,11 @@ type cve struct {
 	CWEIDs            []string     `json:"cweIds"`
 	TriageStatus      string       `json:"triageStatus"`
 	SourceMissing     bool         `json:"sourceMissing"`
-	Candidates        []candidate  `json:"candidates"`
-	History           []auditEvent `json:"history"`
+	Candidates        []Candidate  `json:"candidates"`
+	History           []AuditEvent `json:"history"`
 }
 
-type component struct {
+type Component struct {
 	PURL          string  `json:"purl"`
 	CPE           *string `json:"cpe"`
 	Type          *string `json:"type"`
@@ -74,7 +74,7 @@ type component struct {
 	SourceMissing bool    `json:"sourceMissing"`
 }
 
-type importJob struct {
+type ImportJob struct {
 	ID             string              `json:"id"`
 	Dataset        string              `json:"dataset"`
 	Status         string              `json:"status"`
@@ -89,17 +89,17 @@ type importJob struct {
 	FinishedAt     *string             `json:"finishedAt"`
 }
 
-type store struct {
+type Store struct {
 	db   *pgxpool.Pool
 	mu   sync.RWMutex
 	demo demoState
 }
 
 type demoState struct {
-	CVEs       []cve       `json:"cves"`
-	Components []component `json:"components"`
-	Audit      []auditEvent
-	Imports    []importJob
+	CVEs       []CVE       `json:"cves"`
+	Components []Component `json:"components"`
+	Audit      []AuditEvent
+	Imports    []ImportJob
 }
 
 type queryer interface {
@@ -108,20 +108,12 @@ type queryer interface {
 	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
 }
 
-type actorRequest struct {
-	ActorEmail string `json:"actorEmail"`
+type Mutation struct {
+	ID         string
+	ActorEmail string
 }
 
-type idRequest struct {
-	ID string `json:"id"`
-}
-
-type mutationRequest struct {
-	idRequest
-	actorRequest
-}
-
-var errConflict = errors.New("already exists")
+var ErrConflict = errors.New("already exists")
 
 func inTx[T any](ctx context.Context, db *pgxpool.Pool, fn func(pgx.Tx) (T, error)) (T, error) {
 	var result T
@@ -152,7 +144,7 @@ func valueOr[T any](value *T, fallback T) T {
 	return *value
 }
 
-func writeAudit(ctx context.Context, db queryer, event auditEvent) error {
+func writeAudit(ctx context.Context, db queryer, event AuditEvent) error {
 	var metadata json.RawMessage
 	if event.Metadata != nil {
 		var err error
@@ -169,9 +161,9 @@ func writeAudit(ctx context.Context, db queryer, event auditEvent) error {
 }
 
 // Caller holds the store's write lock.
-func (s *store) writeDemoAudit(event auditEvent) auditEvent {
+func (s *Store) writeDemoAudit(event AuditEvent) AuditEvent {
 	event.ID = newID()
 	event.CreatedAt = timestamp(time.Now())
-	s.demo.Audit = append([]auditEvent{event}, s.demo.Audit...)
+	s.demo.Audit = append([]AuditEvent{event}, s.demo.Audit...)
 	return event
 }

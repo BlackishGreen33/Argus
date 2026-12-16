@@ -1,4 +1,4 @@
-package backend
+package store
 
 import (
 	"cmp"
@@ -9,12 +9,12 @@ import (
 	"strings"
 	"time"
 
-	"argus/backend/source"
+	"argus/src/server/source"
 
 	"github.com/jackc/pgx/v5"
 )
 
-type cveFilters struct {
+type CVEFilters struct {
 	Query     string `json:"query"`
 	Severity  string `json:"severity"`
 	Status    string `json:"status"`
@@ -23,50 +23,46 @@ type cveFilters struct {
 	PageSize  int    `json:"pageSize"`
 }
 
-type cvePage struct {
-	Data     []cve `json:"data"`
+type CVEPage struct {
+	Data     []CVE `json:"data"`
 	Total    int   `json:"total"`
 	Page     int   `json:"page"`
 	PageSize int   `json:"pageSize"`
 }
 
-type queryRequest struct {
-	Query string `json:"query"`
-}
-
-type countByName struct {
+type CountByName struct {
 	Name  string `json:"name"`
 	Count int    `json:"count"`
 }
 
-type overviewData struct {
-	Severity     []countByName `json:"severity"`
-	Ecosystems   []countByName `json:"ecosystems"`
+type OverviewData struct {
+	Severity     []CountByName `json:"severity"`
+	Ecosystems   []CountByName `json:"ecosystems"`
 	OpenCritical int           `json:"openCritical"`
 	OpenHigh     int           `json:"openHigh"`
 	RiskIndex    int           `json:"riskIndex"`
-	LatestImport *importJob    `json:"latestImport"`
+	LatestImport *ImportJob    `json:"latestImport"`
 }
 
-func (s *store) listCves(ctx context.Context, in cveFilters) (cvePage, error) {
+func (s *Store) ListCVEs(ctx context.Context, in CVEFilters) (CVEPage, error) {
 	page := max(in.Page, 1)
 	pageSize := in.PageSize
 	if pageSize == 0 {
 		pageSize = 10
 	}
 	pageSize = min(max(pageSize, 1), 5000)
-	result := cvePage{Data: []cve{}, Page: page, PageSize: pageSize}
+	result := CVEPage{Data: []CVE{}, Page: page, PageSize: pageSize}
 	if s.db == nil {
 		in.Query = strings.ToLower(strings.TrimSpace(in.Query))
 		s.mu.RLock()
 		defer s.mu.RUnlock()
-		matches := []cve{}
+		matches := []CVE{}
 		for _, record := range s.demo.CVEs {
 			if matchesDemoCVE(record, in) {
 				matches = append(matches, record)
 			}
 		}
-		slices.SortStableFunc(matches, func(a, b cve) int {
+		slices.SortStableFunc(matches, func(a, b CVE) int {
 			return comparePriority(
 				a.Severity, valueOr(a.CVSSScoreV3, valueOr(a.CVSSScoreV4, 0)),
 				b.Severity, valueOr(b.CVSSScoreV3, valueOr(b.CVSSScoreV4, 0)),
@@ -132,7 +128,7 @@ func (s *store) listCves(ctx context.Context, in cveFilters) (cvePage, error) {
 	if err != nil {
 		return result, err
 	}
-	byID := make(map[string]*cve, len(records))
+	byID := make(map[string]*CVE, len(records))
 	for i := range records {
 		byID[records[i].ID] = &records[i]
 	}
@@ -155,14 +151,14 @@ func pageBounds(total, page, size int) (start, end int) {
 	return start, start + min(size, total-start)
 }
 
-func matchesDemoCVE(record cve, in cveFilters) bool {
+func matchesDemoCVE(record CVE, in CVEFilters) bool {
 	if in.Severity != "" && in.Severity != valueOr(record.Severity, "") {
 		return false
 	}
 	if in.Status != "" && in.Status != record.TriageStatus {
 		return false
 	}
-	if in.Ecosystem != "" && !slices.ContainsFunc(record.Candidates, func(item candidate) bool {
+	if in.Ecosystem != "" && !slices.ContainsFunc(record.Candidates, func(item Candidate) bool {
 		return strings.HasPrefix(item.ComponentPURL, "pkg:"+in.Ecosystem+"/")
 	}) {
 		return false
@@ -177,7 +173,7 @@ func matchesDemoCVE(record cve, in cveFilters) bool {
 	return strings.Contains(strings.ToLower(strings.Join(fields, " ")), in.Query)
 }
 
-func cloneCVE(record cve) cve {
+func cloneCVE(record CVE) CVE {
 	record.AffectedVersions = slices.Clone(record.AffectedVersions)
 	record.CWEIDs = slices.Clone(record.CWEIDs)
 	record.Candidates = slices.Clone(record.Candidates)
@@ -211,8 +207,8 @@ const cveSelect = `SELECT id, "cveId", "sourceId", "sourceName", "sourcePublishD
 	"sourceLink", title, description, "affectedVersions", "cvssScoreV4", "cvssScoreV3", "cvssScoreV2", severity,
 	type, "cweIds", "triageStatus"::text, "sourceMissing" FROM "Cve"`
 
-func scanCVE(row pgx.CollectableRow) (cve, error) {
-	data := cve{Candidates: []candidate{}, History: []auditEvent{}}
+func scanCVE(row pgx.CollectableRow) (CVE, error) {
+	data := CVE{Candidates: []Candidate{}, History: []AuditEvent{}}
 	var versions, cwes []byte
 	var published, updated *time.Time
 	err := row.Scan(&data.ID, &data.CVEID, &data.SourceID, &data.SourceName, &published, &updated,
@@ -223,30 +219,30 @@ func scanCVE(row pgx.CollectableRow) (cve, error) {
 	return data, err
 }
 
-func (s *store) getCve(ctx context.Context, in idRequest) (*cve, error) {
+func (s *Store) GetCVE(ctx context.Context, id string) (*CVE, error) {
 	if s.db != nil {
-		return readCVE(ctx, s.db, in.ID)
+		return readCVE(ctx, s.db, id)
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	for _, record := range s.demo.CVEs {
-		if record.CVEID == in.ID {
+		if record.CVEID == id {
 			return ptr(cloneCVE(record)), nil
 		}
 	}
 	return nil, nil
 }
 
-func readCVE(ctx context.Context, db queryer, cveID string) (*cve, error) {
+func readCVE(ctx context.Context, db queryer, cveID string) (*CVE, error) {
 	return readCVEWithHistory(ctx, db, cveID, 30)
 }
 
-func readCVEWithHistory(ctx context.Context, db queryer, cveID string, limit int) (*cve, error) {
+func readCVEWithHistory(ctx context.Context, db queryer, cveID string, limit int) (*CVE, error) {
 	record, err := readOne(ctx, db, cveSelect+` WHERE "cveId" = $1`, cveID, scanCVE)
 	if err != nil || record == nil {
 		return record, err
 	}
-	if err := loadCandidates(ctx, db, []string{record.ID}, map[string]*cve{record.ID: record}); err != nil {
+	if err := loadCandidates(ctx, db, []string{record.ID}, map[string]*CVE{record.ID: record}); err != nil {
 		return nil, err
 	}
 	record.History, err = queryAuditEvents(ctx, db, &record.ID, limit)
@@ -259,7 +255,7 @@ const candidateSelect = `SELECT cc."cveId", cc.id, cc."componentPurl", comp.name
 
 type candidateRecord struct {
 	cveID string
-	candidate
+	Candidate
 }
 
 func scanCandidate(row pgx.CollectableRow) (candidateRecord, error) {
@@ -278,7 +274,7 @@ func scanCandidate(row pgx.CollectableRow) (candidateRecord, error) {
 	return item, err
 }
 
-func loadCandidates(ctx context.Context, db queryer, ids []string, records map[string]*cve) error {
+func loadCandidates(ctx context.Context, db queryer, ids []string, records map[string]*CVE) error {
 	rows, err := db.Query(ctx, candidateSelect+` WHERE cc."cveId" = ANY($1::text[])`, ids)
 	if err != nil {
 		return err
@@ -290,25 +286,25 @@ func loadCandidates(ctx context.Context, db queryer, ids []string, records map[s
 			return err
 		}
 		if record := records[item.cveID]; record != nil {
-			record.Candidates = append(record.Candidates, item.candidate)
+			record.Candidates = append(record.Candidates, item.Candidate)
 		}
 	}
 	return rows.Err()
 }
 
-func readCandidate(ctx context.Context, db queryer, id string) (*candidate, error) {
+func readCandidate(ctx context.Context, db queryer, id string) (*Candidate, error) {
 	record, err := readOne(ctx, db, candidateSelect+` WHERE cc.id = $1`, id, scanCandidate)
 	if err != nil || record == nil {
 		return nil, err
 	}
-	return &record.candidate, nil
+	return &record.Candidate, nil
 }
 
 const componentSelect = `SELECT purl, cpe, type, vendor, name, version, license, description, repository,
 	"publishDate", language, "recordTime", "sourceMissing" FROM "Component"`
 
-func scanComponent(row pgx.CollectableRow) (component, error) {
-	var data component
+func scanComponent(row pgx.CollectableRow) (Component, error) {
+	var data Component
 	var published, recorded *time.Time
 	err := row.Scan(&data.PURL, &data.CPE, &data.Type, &data.Vendor, &data.Name, &data.Version,
 		&data.License, &data.Description, &data.Repository, &published, &data.Language, &recorded, &data.SourceMissing)
@@ -316,8 +312,8 @@ func scanComponent(row pgx.CollectableRow) (component, error) {
 	return data, err
 }
 
-func (s *store) listComponents(ctx context.Context, in queryRequest) ([]component, error) {
-	var data []component
+func (s *Store) ListComponents(ctx context.Context, query string) ([]Component, error) {
+	var data []Component
 	if s.db == nil {
 		s.mu.RLock()
 		defer s.mu.RUnlock()
@@ -332,8 +328,8 @@ func (s *store) listComponents(ctx context.Context, in queryRequest) ([]componen
 			return nil, err
 		}
 	}
-	result := []component{}
-	query := strings.ToLower(in.Query)
+	result := []Component{}
+	query = strings.ToLower(query)
 	for _, record := range data {
 		if strings.Contains(strings.ToLower(record.PURL+" "+record.Name+" "+valueOr(record.Vendor, "")), query) {
 			result = append(result, record)
@@ -342,7 +338,7 @@ func (s *store) listComponents(ctx context.Context, in queryRequest) ([]componen
 	return result, nil
 }
 
-func readComponent(ctx context.Context, db queryer, purl string) (*component, error) {
+func readComponent(ctx context.Context, db queryer, purl string) (*Component, error) {
 	return readOne(ctx, db, componentSelect+` WHERE purl = $1`, purl, scanComponent)
 }
 
@@ -368,16 +364,16 @@ func optionalTimestamp(value *time.Time) *string {
 	return ptr(timestamp(*value))
 }
 
-func (s *store) listAuditEvents(ctx context.Context, _ struct{}) ([]auditEvent, error) {
+func (s *Store) ListAuditEvents(ctx context.Context) ([]AuditEvent, error) {
 	if s.db != nil {
 		return queryAuditEvents(ctx, s.db, nil, 100)
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return append([]auditEvent{}, s.demo.Audit[:min(100, len(s.demo.Audit))]...), nil
+	return append([]AuditEvent{}, s.demo.Audit[:min(100, len(s.demo.Audit))]...), nil
 }
 
-func queryAuditEvents(ctx context.Context, db queryer, cveID *string, limit int) ([]auditEvent, error) {
+func queryAuditEvents(ctx context.Context, db queryer, cveID *string, limit int) ([]AuditEvent, error) {
 	rows, err := db.Query(ctx, `SELECT id, action, "actorEmail", "targetType", "targetId", "cveId",
 		"componentPurl", metadata, "createdAt" FROM "AuditEvent"
 		WHERE ($1::text IS NULL OR "cveId" = $1)
@@ -385,8 +381,8 @@ func queryAuditEvents(ctx context.Context, db queryer, cveID *string, limit int)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (auditEvent, error) {
-		var data auditEvent
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (AuditEvent, error) {
+		var data AuditEvent
 		var created time.Time
 		err := row.Scan(&data.ID, &data.Action, &data.ActorEmail, &data.TargetType, &data.TargetID,
 			&data.CVEID, &data.ComponentPURL, &data.Metadata, &created)
@@ -401,7 +397,7 @@ type overviewCVE struct {
 	purls    []string
 }
 
-func (s *store) overviewCVEs(ctx context.Context) ([]overviewCVE, error) {
+func (s *Store) overviewCVEs(ctx context.Context) ([]overviewCVE, error) {
 	if s.db != nil {
 		rows, err := s.db.Query(ctx, `SELECT v.severity, v."triageStatus"::text,
 			ARRAY(SELECT cc."componentPurl" FROM "CpeCandidate" cc WHERE cc."cveId" = v.id)
@@ -415,26 +411,26 @@ func (s *store) overviewCVEs(ctx context.Context) ([]overviewCVE, error) {
 			return item, err
 		})
 	}
-	page, err := s.listCves(ctx, cveFilters{Page: 1, PageSize: 5000})
+	page, err := s.ListCVEs(ctx, CVEFilters{Page: 1, PageSize: 5000})
 	data := make([]overviewCVE, 0, len(page.Data))
 	for _, record := range page.Data {
 		item := overviewCVE{severity: record.Severity, status: record.TriageStatus}
-		for _, candidate := range record.Candidates {
-			item.purls = append(item.purls, candidate.ComponentPURL)
+		for _, related := range record.Candidates {
+			item.purls = append(item.purls, related.ComponentPURL)
 		}
 		data = append(data, item)
 	}
 	return data, err
 }
 
-func (s *store) overview(ctx context.Context, _ struct{}) (overviewData, error) {
+func (s *Store) Overview(ctx context.Context) (OverviewData, error) {
 	data, err := s.overviewCVEs(ctx)
 	if err != nil {
-		return overviewData{}, err
+		return OverviewData{}, err
 	}
-	result := overviewData{
-		Severity:   []countByName{{Name: "CRITICAL"}, {Name: "HIGH"}, {Name: "MEDIUM"}, {Name: "LOW"}},
-		Ecosystems: []countByName{},
+	result := OverviewData{
+		Severity:   []CountByName{{Name: "CRITICAL"}, {Name: "HIGH"}, {Name: "MEDIUM"}, {Name: "LOW"}},
+		Ecosystems: []CountByName{},
 	}
 	indices := map[string]int{}
 	risk := 0
@@ -458,17 +454,17 @@ func (s *store) overview(ctx context.Context, _ struct{}) (overviewData, error) 
 			if !exists {
 				index = len(result.Ecosystems)
 				indices[name] = index
-				result.Ecosystems = append(result.Ecosystems, countByName{Name: name})
+				result.Ecosystems = append(result.Ecosystems, CountByName{Name: name})
 			}
 			result.Ecosystems[index].Count++
 		}
 	}
-	slices.SortStableFunc(result.Ecosystems, func(a, b countByName) int {
+	slices.SortStableFunc(result.Ecosystems, func(a, b CountByName) int {
 		return cmp.Compare(b.Count, a.Count)
 	})
 	result.Ecosystems = result.Ecosystems[:min(6, len(result.Ecosystems))]
 	result.RiskIndex = int(math.Round(float64(risk) / float64(max(len(data)*4, 1)) * 100))
-	result.LatestImport, err = s.getImportJob(ctx, idRequest{})
+	result.LatestImport, err = s.GetImportJob(ctx, "")
 	return result, err
 }
 

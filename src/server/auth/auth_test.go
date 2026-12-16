@@ -1,4 +1,4 @@
-package backend
+package auth
 
 import (
 	"crypto/sha256"
@@ -22,7 +22,7 @@ func (f fakeAuthTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	return recorder.Result(), nil
 }
 
-func testAuthService(t *testing.T, transport fakeAuthTransport) *authService {
+func testAuthService(t *testing.T, transport fakeAuthTransport) *Service {
 	t.Helper()
 	t.Setenv("DEMO_MODE", "false")
 	t.Setenv("ADMIN_EMAIL", "Reviewer@example.test")
@@ -31,7 +31,7 @@ func testAuthService(t *testing.T, transport fakeAuthTransport) *authService {
 	t.Setenv("NEXT_PUBLIC_SUPABASE_URL", "https://project.supabase.example")
 	t.Setenv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "test-publishable")
 	t.Setenv("VERCEL", "1")
-	a := newAuthService()
+	a := New()
 	a.client.Transport = transport
 	return a
 }
@@ -66,14 +66,14 @@ func TestAuthVerifiesIdentityAndRotatesLegacyCookies(t *testing.T) {
 		}
 	})
 	mux := http.NewServeMux()
-	a.registerAuth(mux)
+	a.Register(mux)
 	const origin = "https://app.example.test"
 	const cookieKey = "sb-project-auth-token"
 	r := httptest.NewRequest(http.MethodPatch, origin+"/api/cves/CVE", nil)
 	r.AddCookie(&http.Cookie{Name: cookieKey, Value: "base64-" + base64.RawURLEncoding.EncodeToString(
 		fmt.Appendf(nil, `{"access_token":"corrected-by-service","refresh_token":"unused","expires_at":%d,"user":{"email":"reviewer@example.test"}}`,
 			time.Now().Unix()+3600))})
-	if _, admin := a.requireAdmin(httptest.NewRecorder(), r); admin {
+	if _, admin := a.RequireAdmin(httptest.NewRecorder(), r); admin {
 		t.Fatal("accepted the Cookie's forged email instead of Supabase's user")
 	}
 	encoded := "base64-" + base64.RawURLEncoding.EncodeToString(fmt.Appendf(nil,
@@ -85,12 +85,12 @@ func TestAuthVerifiesIdentityAndRotatesLegacyCookies(t *testing.T) {
 	}
 	r.Header.Set("Origin", "https://attacker.example.test")
 	r.Header.Set("X-Forwarded-Host", "attacker.example.test")
-	if _, admin := a.requireAdmin(httptest.NewRecorder(), r); admin || len(calls) != 1 {
+	if _, admin := a.RequireAdmin(httptest.NewRecorder(), r); admin || len(calls) != 1 {
 		t.Fatal("trusting the forwarded host would allow a cross-origin mutation")
 	}
 	r.Header.Set("Origin", origin)
 	w := httptest.NewRecorder()
-	email, admin := a.requireAdmin(w, r)
+	email, admin := a.RequireAdmin(w, r)
 	if !admin || email != "reviewer@example.test" {
 		t.Fatalf("verified admin email = %q, admin = %t", email, admin)
 	}
@@ -153,7 +153,7 @@ func TestAuthPasswordAndOAuthUseSupabase(t *testing.T) {
 		}
 	})
 	mux := http.NewServeMux()
-	a.registerAuth(mux)
+	a.Register(mux)
 	const origin = "https://app.example.test"
 	r := httptest.NewRequest(http.MethodPost, origin+"/api/auth/login",
 		strings.NewReader(`{"email":" Reviewer@Example.Test ","pass`+`word":"form-value"}`))

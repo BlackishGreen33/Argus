@@ -1,4 +1,4 @@
-package backend
+package cache
 
 import (
 	"bytes"
@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-type readCache struct {
+type Cache struct {
 	url, token, versionKey string
 }
 
@@ -22,23 +22,23 @@ var cacheClient = &http.Client{
 	},
 }
 
-func newReadCache() readCache {
+func New() Cache {
 	environment := os.Getenv("VERCEL_ENV")
 	if environment == "" {
 		environment = os.Getenv("NODE_ENV")
 	}
-	return readCache{
+	return Cache{
 		url:        os.Getenv("UPSTASH_REDIS_REST_URL"),
 		token:      os.Getenv("UPSTASH_REDIS_REST_TOKEN"),
 		versionKey: "argus:go:" + environment + ":" + os.Getenv("DEMO_MODE") + ":cache:version",
 	}
 }
 
-func (c readCache) enabled() bool {
+func (c Cache) enabled() bool {
 	return c.url != "" && c.token != ""
 }
 
-func (c readCache) command(ctx context.Context, command ...any) (json.RawMessage, error) {
+func (c Cache) command(ctx context.Context, command ...any) (json.RawMessage, error) {
 	payload, err := json.Marshal(command)
 	if err != nil {
 		return nil, err
@@ -66,7 +66,7 @@ func (c readCache) command(ctx context.Context, command ...any) (json.RawMessage
 	return result.Result, nil
 }
 
-func cached[T any](ctx context.Context, cache readCache, key string, ttl int, load func() (T, error)) (T, error) {
+func Read[T any](ctx context.Context, cache Cache, key string, ttl int, load func() (T, error)) (T, error) {
 	if !cache.enabled() {
 		return load()
 	}
@@ -92,8 +92,8 @@ func cached[T any](ctx context.Context, cache readCache, key string, ttl int, lo
 	return data, err
 }
 
-func (a *publicAPI) invalidate(ctx context.Context) {
-	if a.cache.enabled() {
-		a.cache.command(ctx, "INCR", a.cache.versionKey)
+func (c Cache) Invalidate(ctx context.Context) {
+	if c.enabled() {
+		c.command(ctx, "INCR", c.versionKey)
 	}
 }

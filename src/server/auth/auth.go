@@ -1,4 +1,4 @@
-package backend
+package auth
 
 import (
 	"crypto/rand"
@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"argus/src/server/httpjson"
 )
 
 const (
@@ -23,7 +25,7 @@ const (
 	authNotConfigured     = "Supabase Auth is not configured"
 )
 
-type authService struct {
+type Service struct {
 	demo       bool
 	adminEmail string
 	google     bool
@@ -40,12 +42,12 @@ type authIdentity struct {
 	Provider string `json:"provider,omitempty"`
 }
 
-func newAuthService() *authService {
+func New() *Service {
 	adminEmail, exists := os.LookupEnv("ADMIN_EMAIL")
 	if !exists {
 		adminEmail = defaultAdminEmail
 	}
-	a := &authService{
+	a := &Service{
 		demo:       os.Getenv("DEMO_MODE") == "true",
 		adminEmail: strings.ToLower(adminEmail),
 		google:     os.Getenv("AUTH_GOOGLE_ENABLED") == "true",
@@ -69,9 +71,17 @@ func newAuthService() *authService {
 	return a
 }
 
+func (a *Service) Demo() bool {
+	return a.demo
+}
+
+func (a *Service) AdminEmail() string {
+	return a.adminEmail
+}
+
 // Next's in-process proxy retains the public Host when forwarding to Go.
 // The scheme can change at the ingress, so only read its single forwarded value.
-func effectiveOrigin(r *http.Request) string {
+func Origin(r *http.Request) string {
 	scheme := "http"
 	forwarded := r.Header.Values("X-Forwarded-Proto")
 	if r.TLS != nil || r.URL.Scheme == "https" || os.Getenv("VERCEL") == "1" ||
@@ -91,20 +101,20 @@ func effectiveOrigin(r *http.Request) string {
 
 func authSameOrigin(r *http.Request) bool {
 	if origins := r.Header.Values("Origin"); len(origins) > 0 {
-		expected := effectiveOrigin(r)
+		expected := Origin(r)
 		return len(origins) == 1 && expected != "" && strings.EqualFold(origins[0], expected)
 	}
 	return true
 }
 
-func (a *authService) registerAuth(mux *http.ServeMux) {
+func (a *Service) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/auth/providers", func(w http.ResponseWriter, _ *http.Request) {
 		authCacheHeaders(w)
-		writeData(w, http.StatusOK, map[string]bool{"email": true, "google": a.google, "github": a.github})
+		httpjson.Data(w, http.StatusOK, map[string]bool{"email": true, "google": a.google, "github": a.github})
 	})
 	mux.HandleFunc("GET /api/auth/me", func(w http.ResponseWriter, r *http.Request) {
 		authCacheHeaders(w)
-		writeData(w, http.StatusOK, a.resolveUser(w, r))
+		httpjson.Data(w, http.StatusOK, a.resolveUser(w, r))
 	})
 	mux.HandleFunc("POST /api/auth/demo-login", a.demoLogin)
 	mux.HandleFunc("POST /api/auth/login", a.login)
@@ -113,7 +123,7 @@ func (a *authService) registerAuth(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/logout", a.logout)
 }
 
-func (a *authService) requireAdmin(w http.ResponseWriter, r *http.Request) (string, bool) {
+func (a *Service) RequireAdmin(w http.ResponseWriter, r *http.Request) (string, bool) {
 	if !authSameOrigin(r) {
 		return "", false
 	}
@@ -124,14 +134,14 @@ func (a *authService) requireAdmin(w http.ResponseWriter, r *http.Request) (stri
 	return user.Email, true
 }
 
-func (a *authService) role(email string) string {
+func (a *Service) role(email string) string {
 	if email != "" && strings.ToLower(email) == a.adminEmail {
 		return "admin"
 	}
 	return "guest"
 }
 
-func (a *authService) resolveUser(w http.ResponseWriter, r *http.Request) authIdentity {
+func (a *Service) resolveUser(w http.ResponseWriter, r *http.Request) authIdentity {
 	guest := authIdentity{Email: guestEmail, Role: "guest"}
 	if cookie, err := r.Cookie(demoCookie); a.demo && err == nil && cookie.Value == "1" {
 		return authIdentity{Email: a.adminEmail, Role: "admin", Provider: "demo"}
@@ -177,14 +187,14 @@ func (a *authService) resolveUser(w http.ResponseWriter, r *http.Request) authId
 	return authIdentity{Email: strings.ToLower(email), Role: a.role(email)}
 }
 
-func (a *authService) demoLogin(w http.ResponseWriter, r *http.Request) {
+func (a *Service) demoLogin(w http.ResponseWriter, r *http.Request) {
 	authCacheHeaders(w)
 	if !authSameOrigin(r) {
-		writeError(w, http.StatusForbidden, loginFailed)
+		httpjson.Error(w, http.StatusForbidden, loginFailed)
 		return
 	}
 	if !a.demo {
-		writeError(w, http.StatusForbidden, "Demo login is disabled")
+		httpjson.Error(w, http.StatusForbidden, "Demo login is disabled")
 		return
 	}
 	body := struct {
@@ -192,7 +202,7 @@ func (a *authService) demoLogin(w http.ResponseWriter, r *http.Request) {
 		Provider any             `json:"provider"`
 	}{}
 	email, provider := a.adminEmail, any("email")
-	if readJSON(w, r, &body) {
+	if httpjson.Read(w, r, &body) {
 		var provided string
 		if json.Unmarshal(body.Email, &provided) == nil && strings.Contains(provided, "@") {
 			email = strings.ToLower(provided)
@@ -202,35 +212,35 @@ func (a *authService) demoLogin(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	setArgusCookie(w, r, demoCookie, "1", demoCookieAge)
-	writeData(w, http.StatusOK, map[string]any{"email": email, "role": "admin", "provider": provider})
+	httpjson.Data(w, http.StatusOK, map[string]any{"email": email, "role": "admin", "provider": provider})
 }
 
-func (a *authService) login(w http.ResponseWriter, r *http.Request) {
+func (a *Service) login(w http.ResponseWriter, r *http.Request) {
 	authCacheHeaders(w)
 	if !authSameOrigin(r) {
-		writeError(w, http.StatusForbidden, loginFailed)
+		httpjson.Error(w, http.StatusForbidden, loginFailed)
 		return
 	}
 	var body struct {
 		Email    string `json:"email"`
 		Password string `json:"password"`
 	}
-	if !readJSON(w, r, &body) {
-		writeError(w, http.StatusBadRequest, emailPasswordRequired)
+	if !httpjson.Read(w, r, &body) {
+		httpjson.Error(w, http.StatusBadRequest, emailPasswordRequired)
 		return
 	}
 	email := strings.ToLower(strings.TrimSpace(body.Email))
 	if email == "" || body.Password == "" {
-		writeError(w, http.StatusBadRequest, emailPasswordRequired)
+		httpjson.Error(w, http.StatusBadRequest, emailPasswordRequired)
 		return
 	}
 	if a.demo {
 		setArgusCookie(w, r, demoCookie, "1", demoCookieAge)
-		writeData(w, http.StatusOK, authIdentity{Email: email, Role: "admin", Provider: "email"})
+		httpjson.Data(w, http.StatusOK, authIdentity{Email: email, Role: "admin", Provider: "email"})
 		return
 	}
 	if a.authURL == "" {
-		writeError(w, http.StatusUnauthorized, authNotConfigured)
+		httpjson.Error(w, http.StatusUnauthorized, authNotConfigured)
 		return
 	}
 	session, stored, failure := a.token(r.Context(), "password", map[string]string{"email": email, "password": body.Password})
@@ -239,37 +249,37 @@ func (a *authService) login(w http.ResponseWriter, r *http.Request) {
 		if failure.status >= 400 && failure.status < 500 && failure.message != "" {
 			message = failure.message
 		}
-		writeError(w, http.StatusUnauthorized, message)
+		httpjson.Error(w, http.StatusUnauthorized, message)
 		return
 	}
 	email, failure = a.verifiedEmail(r.Context(), session.AccessToken)
 	if failure != nil || email == "" {
-		writeError(w, http.StatusUnauthorized, loginFailed)
+		httpjson.Error(w, http.StatusUnauthorized, loginFailed)
 		return
 	}
 	a.clearVerifiers(w, r)
 	writeAuthStorage(w, r, a.sessionKey, stored)
-	writeData(w, http.StatusOK, authIdentity{Email: email, Role: a.role(email), Provider: "email"})
+	httpjson.Data(w, http.StatusOK, authIdentity{Email: email, Role: a.role(email), Provider: "email"})
 }
 
-func (a *authService) oauthURL(w http.ResponseWriter, r *http.Request) {
+func (a *Service) oauthURL(w http.ResponseWriter, r *http.Request) {
 	authCacheHeaders(w)
 	provider := r.PathValue("provider")
 	if provider != "google" && provider != "github" {
-		writeError(w, http.StatusBadRequest, "不支持的登录 Provider")
+		httpjson.Error(w, http.StatusBadRequest, "不支持的登录 Provider")
 		return
 	}
 	if (provider == "google" && !a.google) || (provider == "github" && !a.github) {
-		writeError(w, http.StatusBadRequest, "该 Provider 尚未配置")
+		httpjson.Error(w, http.StatusBadRequest, "该 Provider 尚未配置")
 		return
 	}
 	if a.authURL == "" {
-		writeError(w, http.StatusBadRequest, authNotConfigured)
+		httpjson.Error(w, http.StatusBadRequest, authNotConfigured)
 		return
 	}
-	origin := effectiveOrigin(r)
+	origin := Origin(r)
 	if origin == "" {
-		writeError(w, http.StatusBadRequest, "无法创建登录链接")
+		httpjson.Error(w, http.StatusBadRequest, "无法创建登录链接")
 		return
 	}
 	var random [32]byte
@@ -283,12 +293,12 @@ func (a *authService) oauthURL(w http.ResponseWriter, r *http.Request) {
 		"code_challenge_method": {"s256"},
 	}
 	writeAuthStorage(w, r, a.sessionKey+"-code-verifier", []byte(`"`+verifier+`"`))
-	writeData(w, http.StatusOK, map[string]string{"url": a.authURL + "/authorize?" + query.Encode()})
+	httpjson.Data(w, http.StatusOK, map[string]string{"url": a.authURL + "/authorize?" + query.Encode()})
 }
 
 var pkceVerifierPattern = regexp.MustCompile(`^[A-Za-z0-9._~-]{43,128}$`)
 
-func (a *authService) oauthCallback(w http.ResponseWriter, r *http.Request) {
+func (a *Service) oauthCallback(w http.ResponseWriter, r *http.Request) {
 	authCacheHeaders(w)
 	location := "/?auth=error"
 	code := r.URL.Query().Get("code")
@@ -310,10 +320,10 @@ func (a *authService) oauthCallback(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusFound)
 }
 
-func (a *authService) logout(w http.ResponseWriter, r *http.Request) {
+func (a *Service) logout(w http.ResponseWriter, r *http.Request) {
 	authCacheHeaders(w)
 	if !authSameOrigin(r) {
-		writeError(w, http.StatusForbidden, loginFailed)
+		httpjson.Error(w, http.StatusForbidden, loginFailed)
 		return
 	}
 	setArgusCookie(w, r, demoCookie, "", -1)
@@ -329,5 +339,5 @@ func (a *authService) logout(w http.ResponseWriter, r *http.Request) {
 		}
 		a.clearSession(w, r)
 	}
-	writeData(w, http.StatusOK, map[string]bool{"loggedOut": true})
+	httpjson.Data(w, http.StatusOK, map[string]bool{"loggedOut": true})
 }

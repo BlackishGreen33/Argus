@@ -1,4 +1,4 @@
-package backend
+package store
 
 import (
 	"context"
@@ -6,30 +6,30 @@ import (
 )
 
 func TestDemoImportKeepsReviewedAndMissingRecords(t *testing.T) {
-	s := &store{demo: demoState{
-		Components: []component{{PURL: "pkg:missing"}},
-		CVEs: []cve{
+	s := &Store{demo: demoState{
+		Components: []Component{{PURL: "pkg:missing"}},
+		CVEs: []CVE{
 			{ID: "local-id", CVEID: "CVE-2026-9999", TriageStatus: "CONFIRMED",
-				Candidates: []candidate{{ID: "reviewed", ComponentPURL: "pkg:7-zip/7-zip", Status: "REJECTED"}}},
+				Candidates: []Candidate{{ID: "reviewed", ComponentPURL: "pkg:7-zip/7-zip", Status: "REJECTED"}}},
 			{ID: "missing-id", CVEID: "local-only"},
 		},
 	}}
 	ctx := context.Background()
-	actor := actorRequest{ActorEmail: "admin@example.com"}
-	job, err := s.createImportJob(ctx, actor)
+	actor := "admin@example.com"
+	job, err := s.CreateImportJob(ctx, actor)
 	if err != nil || job == nil || job.Status != "QUEUED" {
 		t.Fatalf("create: %+v, %v", job, err)
 	}
-	request := mutationRequest{idRequest{job.ID}, actor}
-	if early, err := s.mergeImportJob(ctx, request); err != nil || early.Status != "QUEUED" {
+	request := Mutation{ID: job.ID, ActorEmail: actor}
+	if early, err := s.MergeImportJob(ctx, request); err != nil || early.Status != "QUEUED" {
 		t.Fatalf("merge without preview: %+v, %v", early, err)
 	}
-	preview, err := s.prepareImportJob(ctx, request)
+	preview, err := s.PrepareImportJob(ctx, request)
 	if err != nil || preview == nil || preview.Status != "PREVIEW_READY" || preview.Summary["candidates"] != 3576 {
 		t.Fatalf("preview: %+v, %v", preview, err)
 	}
 	for range 2 {
-		merged, err := s.mergeImportJob(ctx, request)
+		merged, err := s.MergeImportJob(ctx, request)
 		if err != nil || merged == nil || merged.Status != "SUCCEEDED" {
 			t.Fatalf("merge: %+v, %v", merged, err)
 		}

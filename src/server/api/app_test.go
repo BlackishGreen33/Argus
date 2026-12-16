@@ -1,12 +1,10 @@
-package backend
+package api
 
 import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
-
-	"github.com/jackc/pgx/v5"
 )
 
 func TestNativeAPI(t *testing.T) {
@@ -34,18 +32,5 @@ func TestNativeAPI(t *testing.T) {
 				t.Fatalf("got HTTP %d, want %d: %s", response.Code, test.status, response.Body)
 			}
 		})
-	}
-}
-
-func TestTransactionPoolerConfig(t *testing.T) {
-	config, err := databaseConfig("postgresql://postgres@localhost:6543/postgres?pgbouncer=true&sslmode=require")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := config.ConnConfig.RuntimeParams["pgbouncer"]; ok {
-		t.Fatal("Prisma's pgbouncer option leaked to PostgreSQL")
-	}
-	if config.ConnConfig.DefaultQueryExecMode != pgx.QueryExecModeExec {
-		t.Fatal("pooler connection should use unnamed extended protocol statements")
 	}
 }
