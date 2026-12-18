@@ -92,6 +92,66 @@ function PaginationEllipsis({ className, ...props }: React.ComponentProps<"span"
   );
 }
 
+function TablePagination({
+  page,
+  pageCount,
+  onPageChange,
+}: {
+  page: number;
+  pageCount: number;
+  onPageChange: (page: number) => void;
+}) {
+  const start = Math.max(1, Math.min(page - 2, pageCount - 4));
+  const pages = Array.from({ length: Math.min(pageCount, 5) }, (_, index) => start + index);
+
+  return (
+    <Pagination className="pagination-inline">
+      <PaginationContent>
+        <PaginationItem>
+          <PaginationPrevious
+            text=""
+            href="#"
+            aria-disabled={page === 1}
+            tabIndex={page === 1 ? -1 : 0}
+            className={page === 1 ? "pointer-events-none opacity-50" : undefined}
+            onClick={(event) => {
+              event.preventDefault();
+              if (page > 1) onPageChange(page - 1);
+            }}
+          />
+        </PaginationItem>
+        {pages.map((item) => (
+          <PaginationItem key={item} data-page-distance={Math.abs(item - page)}>
+            <PaginationLink
+              href="#"
+              isActive={item === page}
+              onClick={(event) => {
+                event.preventDefault();
+                onPageChange(item);
+              }}
+            >
+              {item}
+            </PaginationLink>
+          </PaginationItem>
+        ))}
+        <PaginationItem>
+          <PaginationNext
+            text=""
+            href="#"
+            aria-disabled={page >= pageCount}
+            tabIndex={page >= pageCount ? -1 : 0}
+            className={page >= pageCount ? "pointer-events-none opacity-50" : undefined}
+            onClick={(event) => {
+              event.preventDefault();
+              if (page < pageCount) onPageChange(page + 1);
+            }}
+          />
+        </PaginationItem>
+      </PaginationContent>
+    </Pagination>
+  );
+}
+
 export {
   Pagination,
   PaginationContent,
@@ -100,4 +160,5 @@ export {
   PaginationLink,
   PaginationNext,
   PaginationPrevious,
+  TablePagination,
 };

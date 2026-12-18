@@ -17,14 +17,7 @@ import {
 } from "@/components/ui/context-menu";
 import { copyToClipboardWithMeta } from "@/components/ui/copy-button";
 import { Input } from "@/components/ui/input";
-import {
-  Pagination,
-  PaginationContent,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-} from "@/components/ui/pagination";
+import { TablePagination } from "@/components/ui/pagination";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -98,7 +91,6 @@ export const TriagePage: React.FC<TriagePageProps> = ({
   const columnCount = isAdmin ? 7 : 6;
   const hasActiveFilters = Boolean(localQuery.trim() || severityFilter || statusFilter || ecosystemFilter);
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
-  const pages = Array.from({ length: Math.min(pageCount, 5) }, (_, index) => index + 1);
   const toggleRow = (cveId: string, checked: boolean) => {
     if (!isAdmin) return;
     setSelectedIds(checked ? [...new Set([...selectedIds, cveId])] : selectedIds.filter((id) => id !== cveId));
@@ -382,50 +374,7 @@ export const TriagePage: React.FC<TriagePageProps> = ({
               ))}
             </SelectContent>
           </Select>
-          <Pagination className="pagination-inline">
-            <PaginationContent>
-              <PaginationItem>
-                <PaginationPrevious
-                  text=""
-                  href="#"
-                  aria-disabled={page === 1}
-                  tabIndex={page === 1 ? -1 : 0}
-                  className={page === 1 ? "pointer-events-none opacity-50" : undefined}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    onPageChange(Math.max(1, page - 1));
-                  }}
-                />
-              </PaginationItem>
-              {pages.map((item) => (
-                <PaginationItem key={item}>
-                  <PaginationLink
-                    href="#"
-                    isActive={item === page}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      onPageChange(item);
-                    }}
-                  >
-                    {item}
-                  </PaginationLink>
-                </PaginationItem>
-              ))}
-              <PaginationItem>
-                <PaginationNext
-                  text=""
-                  href="#"
-                  aria-disabled={page >= pageCount}
-                  tabIndex={page >= pageCount ? -1 : 0}
-                  className={page >= pageCount ? "pointer-events-none opacity-50" : undefined}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    onPageChange(Math.min(pageCount, page + 1));
-                  }}
-                />
-              </PaginationItem>
-            </PaginationContent>
-          </Pagination>
+          <TablePagination page={page} pageCount={pageCount} onPageChange={onPageChange} />
         </div>
       </div>
     </>

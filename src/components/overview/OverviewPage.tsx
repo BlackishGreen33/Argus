@@ -2,14 +2,16 @@
 
 import { Accordion } from "@animate-ui/react/primitives/radix-ui";
 import { ArrowRight, Check, ChevronDown, LoaderCircle, RefreshCw, TriangleAlert } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 
 import { request } from "@/client/http";
+import { EcosystemChart, SeverityChart } from "@/components/overview/OverviewCharts";
 import { Button } from "@/components/ui/button";
 import { NumberTicker } from "@/components/ui/number-ticker";
 import { useI18n } from "@/i18n";
 import type { ImportJob, OverviewData } from "@/types/domain";
-import { importStatusLabelKeys, severityLabelKeys } from "@/utils/labels";
+import { importStatusLabelKeys } from "@/utils/labels";
 
 interface OverviewPageProps {
   data: OverviewData | null;
@@ -140,8 +142,6 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
       onToast(error instanceof Error ? error.message : t("overview.retryFailed"));
     }
   };
-  const severityMax = Math.max(...(data?.severity.map((item) => item.count) ?? [1]), 1);
-  const ecosystemMax = Math.max(...(data?.ecosystems.map((item) => item.count) ?? [1]), 1);
   const importStatus = merging ? "MERGING" : job?.status;
   const activeStep =
     importStatus === "SUCCEEDED" ? 3 : importStatus === "MERGING" ? 2 : importStatus === "PREVIEW_READY" ? 1 : 0;
@@ -166,7 +166,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
         : RefreshCw;
   return (
     <>
-      <div className="page-heading">
+      <div className="page-heading overview-page-heading">
         <div>
           <h1 className="display-title">{t("page.overview.title")}</h1>
           <p>{t("page.overview.subtitle")}</p>
@@ -184,20 +184,13 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
       ) : (
         <>
           <div className="dashboard-grid">
-            <Metric
-              label={t("overview.metric.openCritical")}
-              value={data?.openCritical ?? 0}
-              note={t("overview.metric.openCriticalNote")}
-            />
-            <Metric
-              label={t("overview.metric.openHigh")}
-              value={data?.openHigh ?? 0}
-              note={t("overview.metric.openHighNote")}
-            />
+            <Metric label={t("overview.metric.openCritical")} value={data?.openCritical ?? 0} />
+            <Metric label={t("overview.metric.openHigh")} value={data?.openHigh ?? 0} />
             <Metric
               label={t("overview.metric.riskIndex")}
               value={data?.riskIndex ?? 0}
               note={t("overview.metric.riskIndexNote")}
+              isRiskIndex
             />
             <Metric
               label={t("overview.metric.candidates")}
@@ -206,44 +199,8 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
             />
           </div>
           <div className="overview-grid">
-            <section className="panel">
-              <h3>{t("overview.severityDistribution")}</h3>
-              <div className="bars">
-                {data?.severity.map((item) => (
-                  <div className="bar-row" key={item.name}>
-                    <span>{t(severityLabelKeys[item.name] ?? item.name)}</span>
-                    <div className="bar-track">
-                      <div
-                        className={`bar-fill ${item.name.toLowerCase()}`}
-                        style={{ width: `${(item.count / severityMax) * 100}%` }}
-                      />
-                    </div>
-                    <strong>{item.count}</strong>
-                  </div>
-                ))}
-              </div>
-            </section>
-            <section className="panel">
-              <h3>{t("overview.ecosystems")}</h3>
-              <div className="bars">
-                {data?.ecosystems.length ? (
-                  data.ecosystems.map((item) => (
-                    <div className="bar-row" key={item.name}>
-                      <span>{item.name}</span>
-                      <div className="bar-track">
-                        <div
-                          className="bar-fill ecosystem"
-                          style={{ width: `${(item.count / ecosystemMax) * 100}%` }}
-                        />
-                      </div>
-                      <strong>{item.count}</strong>
-                    </div>
-                  ))
-                ) : (
-                  <div className="empty-state">{t("overview.noEcosystems")}</div>
-                )}
-              </div>
-            </section>
+            <SeverityChart data={data?.severity ?? []} />
+            <EcosystemChart data={data?.ecosystems ?? []} />
             <section className="import-panel" aria-labelledby="import-title" data-status={importStatus ?? "IDLE"}>
               <div className="import-top">
                 <div className="import-heading">
@@ -377,18 +334,45 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
 interface MetricProps {
   label: string;
   value: number;
-  note: string;
+  note?: string;
+  isRiskIndex?: boolean;
 }
 
-const Metric: React.FC<MetricProps> = ({ label, value, note }) => {
+const Metric: React.FC<MetricProps> = ({ label, value, note, isRiskIndex }) => {
   const { locale } = useI18n();
+  const reduced = useReducedMotion();
   return (
     <div className="metric">
       <div className="metric-label">{label}</div>
       <div className="metric-value">
         <NumberTicker value={value} locale={locale} />
       </div>
-      <div className="metric-note">{note}</div>
+      {isRiskIndex && (
+        <div
+          className="risk-meter"
+          role="meter"
+          aria-label={label}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={value}
+        >
+          <span aria-hidden="true">0</span>
+          <motion.div
+            className="risk-meter-track"
+            aria-hidden="true"
+            initial="hidden"
+            whileInView="visible"
+            viewport={{ once: true }}
+          >
+            <motion.div
+              variants={{ hidden: { scaleX: reduced ? value / 100 : 0 }, visible: { scaleX: value / 100 } }}
+              transition={{ duration: reduced ? 0 : 0.7 }}
+            />
+          </motion.div>
+          <span aria-hidden="true">100</span>
+        </div>
+      )}
+      {note && <div className="metric-note">{note}</div>}
     </div>
   );
 };

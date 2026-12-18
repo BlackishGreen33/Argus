@@ -1,8 +1,9 @@
 "use client";
 
-import { Filter, Pencil, Plus, RotateCw, Search, X } from "lucide-react";
-import React, { useMemo, useState } from "react";
+import { ArrowUpRight, Filter, Pencil, Plus, RotateCw, Search, X } from "lucide-react";
+import React, { useMemo, useRef, useState } from "react";
 
+import { ComponentDrawer } from "@/components/components/ComponentDrawer";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -12,14 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import {
-  Pagination,
-  PaginationContent,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-} from "@/components/ui/pagination";
+import { TablePagination } from "@/components/ui/pagination";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { COMPONENT_PAGE_SIZE } from "@/constants/app";
@@ -55,6 +49,9 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
   const { locale, t } = useI18n();
   const [page, setPage] = useState(1);
   const [typeFilter, setTypeFilter] = useState("");
+  const [detailPurl, setDetailPurl] = useState<string | null>(null);
+  const detailTrigger = useRef<HTMLElement | null>(null);
+  const detailComponent = components.find((component) => component.purl === detailPurl);
   const visibleComponents = useMemo(
     () =>
       components.filter(
@@ -186,11 +183,17 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
                   key={component.purl}
                   className="argus-table-row h-16 cursor-pointer"
                   tabIndex={0}
-                  onClick={() => (isAdmin ? onEdit(component) : onLogin())}
+                  aria-label={t("components.viewAria", { name: component.name })}
+                  onClick={(event) => {
+                    detailTrigger.current = event.currentTarget;
+                    event.currentTarget.focus();
+                    setDetailPurl(component.purl);
+                  }}
                   onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
+                    if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
                       event.preventDefault();
-                      isAdmin ? onEdit(component) : onLogin();
+                      detailTrigger.current = event.currentTarget;
+                      setDetailPurl(component.purl);
                     }
                   }}
                 >
@@ -229,11 +232,15 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      aria-label={t("components.editAria", { name: component.name })}
-                      title={t("action.editComponent")}
-                      onClick={() => (isAdmin ? onEdit(component) : onLogin())}
+                      aria-label={t(isAdmin ? "components.editAria" : "components.viewAria", { name: component.name })}
+                      title={t(isAdmin ? "action.editComponent" : "action.showDetails")}
+                      onClick={(event) => {
+                        if (isAdmin) return onEdit(component);
+                        detailTrigger.current = event.currentTarget;
+                        setDetailPurl(component.purl);
+                      }}
                     >
-                      <Pencil size={15} />
+                      {isAdmin ? <Pencil size={15} /> : <ArrowUpRight size={15} />}
                     </Button>
                   </TableCell>
                 </TableRow>
@@ -245,52 +252,19 @@ export const ComponentsPage: React.FC<ComponentsPageProps> = ({
         <span>{t("components.total", { count: visibleComponents.length })}</span>
         <div className="pagination-tools">
           <span className="cell-muted">{t("components.purlLocked")}</span>
-          <Pagination className="pagination-inline">
-            <PaginationContent>
-              <PaginationItem>
-                <PaginationPrevious
-                  text=""
-                  href="#"
-                  aria-disabled={currentPage === 1}
-                  tabIndex={currentPage === 1 ? -1 : 0}
-                  className={currentPage === 1 ? "pointer-events-none opacity-50" : undefined}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    setPage(Math.max(1, currentPage - 1));
-                  }}
-                />
-              </PaginationItem>
-              {Array.from({ length: Math.min(pageCount, 5) }, (_, index) => index + 1).map((item) => (
-                <PaginationItem key={item}>
-                  <PaginationLink
-                    href="#"
-                    isActive={item === currentPage}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      setPage(item);
-                    }}
-                  >
-                    {item}
-                  </PaginationLink>
-                </PaginationItem>
-              ))}
-              <PaginationItem>
-                <PaginationNext
-                  text=""
-                  href="#"
-                  aria-disabled={currentPage >= pageCount}
-                  tabIndex={currentPage >= pageCount ? -1 : 0}
-                  className={currentPage >= pageCount ? "pointer-events-none opacity-50" : undefined}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    setPage(Math.min(pageCount, currentPage + 1));
-                  }}
-                />
-              </PaginationItem>
-            </PaginationContent>
-          </Pagination>
+          <TablePagination page={currentPage} pageCount={pageCount} onPageChange={setPage} />
         </div>
       </div>
+      {detailComponent && (
+        <ComponentDrawer
+          component={detailComponent}
+          onClose={() => setDetailPurl(null)}
+          onEdit={isAdmin ? () => onEdit(detailComponent) : undefined}
+          onRestoreFocus={() => {
+            if (detailTrigger.current?.isConnected) detailTrigger.current.focus({ preventScroll: true });
+          }}
+        />
+      )}
     </>
   );
 };
