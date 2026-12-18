@@ -1,13 +1,16 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
+import nextTypeScript from "eslint-config-next/typescript";
 import simpleImportSort from "eslint-plugin-simple-import-sort";
 import unusedImports from "eslint-plugin-unused-imports";
 
 export default defineConfig([
   ...nextVitals,
+  ...nextTypeScript,
   globalIgnores([
     ".next/**",
     "node_modules/**",
+    "next-env.d.ts",
     "app/generated/**",
     "src/generated/**",
     "playwright-report/**",
@@ -21,6 +24,8 @@ export default defineConfig([
     rules: {
       // Data-loading effects intentionally synchronize remote state into the UI.
       "react-hooks/set-state-in-effect": "off",
+      "@typescript-eslint/no-unused-vars": "off",
+      "no-unused-vars": "off",
       "simple-import-sort/imports": "error",
       "simple-import-sort/exports": "error",
       "unused-imports/no-unused-imports": "error",

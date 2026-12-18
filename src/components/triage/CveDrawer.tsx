@@ -64,7 +64,7 @@ export const CveDrawer: React.FC<CveDrawerProps> = ({
         className="argus-drawer-sheet w-[min(430px,100%)] p-0"
         aria-describedby="cve-drawer-description"
       >
-        <SheetHeader className="border-border border-b px-5 py-5 pr-14 text-left">
+        <SheetHeader className="border-b border-border px-5 py-5 pr-14 text-left">
           <div className="drawer-id-row">
             <div className="drawer-cve" translate="no">
               {cve.cveId}

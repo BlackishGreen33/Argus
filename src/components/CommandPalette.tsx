@@ -59,7 +59,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, query, res
                   {result.type === "CVE" ? <FileSearch /> : <PackageSearch />}
                   <span className="min-w-0 flex-1">
                     <strong className="block truncate">{result.label}</strong>
-                    <span className="text-muted-foreground block truncate text-xs">{result.sublabel}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{result.sublabel}</span>
                   </span>
                   <CommandShortcut>{result.type}</CommandShortcut>
                 </CommandItem>

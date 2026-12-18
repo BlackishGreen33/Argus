@@ -59,7 +59,7 @@ Argus 把来源字段、评分、影响范围和组件关系放进同一条审�
 | Auth     | Supabase Auth、`DEMO_MODE`                        | Email／Password；Google 和 GitHub 按 Provider 配置显示    |
 | Async    | Upstash QStash、Upstash Redis（可选）             | 没有 QStash 时同步执行导入；没有 Redis 时回退数据库／内存 |
 | Deploy   | Vercel Hobby                                      | 面向公开展示，不承诺生产 SLA                              |
-| Quality  | Vitest、Playwright、GitHub Actions                | 命令和覆盖范围见 [测试矩阵](./docs/test-matrix.md)        |
+| Quality | ESLint、Prettier、Vitest、Playwright、Go 检查与 GitHub Actions | 命令见[开发与验证](#开发与验证) |
 
 后端技术取舍记录在 [后端契约](./src/server/BUSINESS.md)，本表只帮助读者选择运行路径。
 
@@ -67,7 +67,7 @@ Argus 把来源字段、评分、影响范围和组件关系放进同一条审�
 
 ### 环境要求
 
-- Node.js `24.x`
+- Node.js `24.x`，本地版本管理器和 CI 共用 `.node-version`
 - pnpm `12.6.0`
 - Go `1.25+`
 - Docker 只在运行本地 Supabase 堆栈时需要
@@ -235,21 +235,26 @@ Guest 可执行只读 GET；Admin 才能执行 mutation、批量状态和导入�
 
 ## 开发与验证
 
-常用命令：
+在使用 Demo 配置的主目录运行检查和生产构建。
 
 ```bash
-pnpm lint
-pnpm format:check
-pnpm typecheck
-pnpm test
-pnpm test:go
-pnpm test:e2e
+pnpm install --frozen-lockfile
+pnpm db:generate
+pnpm check
+pnpm exec playwright install chromium
 pnpm build
+pnpm start
 ```
 
-完整安装和数据库流程见上文。发布前还要执行 `pnpm prisma validate`、必要的 migration／seed，以及浏览器走查；覆盖场景和证据字段见 [测试矩阵](./docs/test-matrix.md) 与 [发布前检查表](./docs/release-checklist.md)。`pnpm check` 只包含 lint、format、typecheck、TypeScript 与 Go 测试，不等于完整发布 gate。
+另开终端，用同一构建运行浏览器测试。
 
-CI 的 Playwright job 显式使用 `DEMO_MODE=true` 和 `ADMIN_EMAIL=admin@argus.local`，验证无外部服务的交互。它不代表真实数据库验收。`pnpm db:seed` 通过 Prisma CLI 启动 Go seed，复用与导入一致的批量写入规则。Go 单元测试覆盖后端包。原生路由由 Next.js 和 Playwright 一起验证。
+```bash
+PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000 pnpm test:e2e
+```
+
+`pnpm check` 包含 ESLint、Prettier、Next 类型生成、TypeScript 类型检查、Vitest、Go 单元测试、格式和静态检查。CI 另验 Prisma schema、迁移文件、Go race、生产构建和 Demo 浏览器交互。真实数据库和 Auth 走下方隔离验收。
+
+发布后回读对应提交的 CI、Vercel 部署和 `/api/health`、`/api/docs`、`/api/openapi.json`，按当次提交记录浏览器、权限和数据验证结果。
 
 ### 隔离数据库验收
 
@@ -282,7 +287,7 @@ pnpm exec tsx scripts/verify-database.ts
 - `DEMO_MODE=true` 只适合公开体验，数据修改不持久化，也不提供真实单管理员认证。
 - 真实持久化部署已填写 `DATABASE_URL`、`DIRECT_URL` 和 Supabase 变量。
 - 使用 QStash 时已填写 Upstash API 地址、token、两把签名密钥和 Argus 的公网 `IMPORT_WORKER_URL`。
-- 部署后已回读健康检查、登录、Guest 读取和 Admin mutation。
+- 部署后回读 Go 健康检查与 Guest 读取。登录、Admin 写入和持久化使用授权测试数据验收。
 
 ## 项目结构
 
@@ -309,13 +314,11 @@ Argus/
 | ------------------------------------ | -------------------------------------------------------- |
 | 代理规则、文档路由、数据和安全不变量 | [AGENTS.md](./AGENTS.md)                                 |
 | UI 视觉与交互契约                    | [DESIGN.md](./DESIGN.md)                                 |
-| 当前范围、里程碑和交付要求           | [docs/plan.md](./docs/plan.md)                           |
+| 当前功能与入口 | [功能范围](#功能范围) |
 | 后端结构、权限、导入与验证           | [src/server/BUSINESS.md](./src/server/BUSINESS.md)              |
-| 验证覆盖与证据                       | [docs/test-matrix.md](./docs/test-matrix.md)             |
-| 发布门槛                             | [docs/release-checklist.md](./docs/release-checklist.md) |
-| 风险登记                             | [docs/risk-register.md](./docs/risk-register.md)         |
+| 验证命令与覆盖 | [开发与验证](#开发与验证) |
+| 发布条件 | [部署到 Vercel](#部署到-vercel) |
 | AI 来源记录                          | [docs/ai-log.md](./docs/ai-log.md)                       |
-| 看板流程                             | [docs/project-board.md](./docs/project-board.md)         |
 
 ## 参考与致谢
 

@@ -155,7 +155,7 @@ Argus 是 Operate 型安全审查工作台。界面优先帮助使用者读证�
 
 ## 7. 响应式契约
 
-断点和精确尺寸以 `src/app/globals.scss` 为机器来源，浏览器验证以 [测试矩阵](./docs/test-matrix.md) 的运行记录为准。稳定要求如下：
+断点和精确尺寸以 `src/app/globals.scss` 为机器来源，响应式覆盖见 [UI 精修测试](./e2e/ui-polish.spec.ts)，结果以当次验证为准。稳定要求如下：
 
 - 桌面：侧栏、主内容和右侧详情保持层级；表格列对齐，首屏能看到导航和主要操作。
 - 平板：侧栏可以折叠；图标有 tooltip，文字不裁切，Sheet 不遮住关闭入口。
@@ -208,7 +208,7 @@ Argus 是 Operate 型安全审查工作台。界面优先帮助使用者读证�
 1. 运行相关的 `pnpm lint`、`pnpm format:check`、`pnpm typecheck`、`pnpm test`、`pnpm build` 和 `pnpm test:e2e`。
 2. 使用真实浏览器检查受影响路线，至少覆盖一个桌面和一个手机视口。
 3. 检查 console、网络失败、loading／empty／error、键盘、权限和 reduced motion。
-4. 将结果按日期、commit、环境和证据写入 [测试矩阵](./docs/test-matrix.md) 或 [发布前检查表](./docs/release-checklist.md)；本文不保存一轮测试的永久勾选。
+4. 在当次交付记录日期、提交、环境与证据位置。
 
 ## 12. 当前待核对差异
 

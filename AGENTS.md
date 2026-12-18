@@ -21,12 +21,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | 安装、Demo、环境变量、外部服务、部署   | [README.md](./README.md)                                 | 面向使用者的操作步骤、配置边界和 API 快速摘要       | `.env.example`、`package.json`、`prisma.config.ts`                                        |
 | 新增或修改页面、组件、样式、文案、交互 | [DESIGN.md](./DESIGN.md)                                 | UI 视觉、交互、状态、响应式、动效、文案和可及性契约 | `src/app/page.tsx`、`src/components/`、`src/client/`、`src/i18n/`、`src/app/globals.scss` |
 | 技术选型、模块边界或长期取舍           | [src/server/BUSINESS.md](./src/server/BUSINESS.md)                 | 可持续的决策、取舍和约束；不记录临时实现步骤        | `src/app/api/[[...route]]/route.go`、`src/server/`、`src/client/`、`prisma/`              |
-| 当前范围、未完成工作、里程碑和依赖     | [docs/plan.md](./docs/plan.md)                           | 当前计划和开放事项；不复制已落地的技术契约          | 产品入口和本次受影响模块                                                                  |
-| 添加或改变测试、验证命令、覆盖范围     | [docs/test-matrix.md](./docs/test-matrix.md)             | 可重跑的覆盖场景、命令和证据位置                    | `tests/`、`e2e/`、`vitest.config.ts`、`playwright.config.ts`                              |
-| 发布或部署                             | [docs/release-checklist.md](./docs/release-checklist.md) | 每次发布都要重新填写的门槛与证据字段                | `.github/workflows/ci.yml`、Vercel、Supabase                                              |
-| 新增风险、改变回退策略或外部依赖       | [docs/risk-register.md](./docs/risk-register.md)         | 仍然存在的风险、触发条件、责任人和处置路径          | `src/server/auth/`、`src/server/jobs/`、`src/server/cache/`、`prisma/`                  |
-| 记录 AI 建议、取舍和验证               | [docs/ai-log.md](./docs/ai-log.md)                       | 不可变的来源与验证记录，不定义系统行为              | 当前变更的提交、命令和证据                                                                |
-| 任务看板工作流                         | [docs/project-board.md](./docs/project-board.md)         | 看板列、卡片字段和进入条件                          | GitHub Projects（若启用）                                                                 |
+| 当前功能与操作入口 | [README 的功能范围](./README.md#功能范围) | 用户可执行的操作 | 当前功能入口 |
+| 测试与验收 | [README 的开发与验证](./README.md#开发与验证) | 检查命令、隔离数据库与证据 | [e2e](./e2e/)、[CI](./.github/workflows/ci.yml) |
+| 发布与部署 | [README 的部署说明](./README.md#部署到-vercel) | 发布条件与正式站读回 | [CI](./.github/workflows/ci.yml)、Vercel |
+| 外部依赖与故障 | [后端契约](./src/server/BUSINESS.md) | 权限、持久化、导入、缓存与队列约束 | `src/server/`、`prisma/` |
+| AI 建议、取舍与验证 | [AI 记录](./docs/ai-log.md) | 历史记录 | 当次提交、命令和证据 |
 
 `GET /api/openapi.json` 和 `/api/docs` 是机器／课堂入口，不能代替完整的人类 API 说明；OpenAPI 需与 Go 路由逐项核对。
 
@@ -37,7 +36,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 3. `DESIGN.md` 定义 UI 的目标契约；实现与契约冲突时，先记录差异，再决定修代码还是修契约。
 4. `src/server/BUSINESS.md` 记录后端长期取舍，不替代当前代码行为。
 5. `README.md` 面向人类使用者，提供可执行的安装、配置、部署和 API 摘要。
-6. 其他 `docs/` 文件只在自己的职责范围内有效。测试、发布、风险和 AI 记录中的状态必须带日期、提交或外部证据，不能凭旧勾选继续代表现在。
+6. 测试与发布证据按日期、提交和环境随当次交付保存。
 
 ## 项目边界
 
@@ -100,11 +99,11 @@ Client component 不得直接 import `prisma`、Node.js API 或 server-only stor
 
 | 变更路径                                                                                                                            | 至少检查的文档                                                                                       | 典型触发条件                                              |
 | ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| `src/app/`、`src/components/`、`src/client/`、`src/i18n/`、`src/constants/theme.ts`、`src/app/globals.scss`、`src/app/tailwind.css` | `DESIGN.md`；涉及使用流程时检查 `README.md`；测试变化检查 `docs/test-matrix.md`                      | 页面、交互、文案、主题、响应式、权限展示或状态变化        |
-| `src/app/api/`、`src/server/`                                                     | `README.md`、`AGENTS.md`；长期边界或取舍检查 `src/server/BUSINESS.md`；行为验证检查 `docs/test-matrix.md` | API、权限、response contract、导入、审计或服务边界变化    |
-| `src/server/source/`、`prisma/`、`cmd/argus-seed/`                            | `README.md`、`AGENTS.md`、`docs/test-matrix.md`；连接或回退风险检查 `docs/risk-register.md`          | schema、migration、seed、来源字段、缓存、队列或持久化变化 |
-| `.env.example`、`package.json`、`prisma.config.ts`、`.github/workflows/`、`vitest.config.ts`、`playwright.config.ts`                | `README.md`、`AGENTS.md`、`docs/test-matrix.md`、`docs/release-checklist.md`                         | 安装、命令、环境变量、CI、测试入口或部署前提变化          |
-| `tests/`、`e2e/`                                                                                                                    | `docs/test-matrix.md`；发布覆盖变化检查 `docs/release-checklist.md`                                  | 新增、删除或改变验证场景                                  |
+| `src/app/`、`src/components/`、`src/client/`、`src/i18n/`、`src/constants/theme.ts`、`src/app/globals.scss`、`src/app/tailwind.css` | `DESIGN.md`、对应 E2E。使用流程变更核对 README | 页面、交互、文案、主题、响应式、权限展示或状态变化        |
+| `src/app/api/`、`src/server/`                                                     | README、后端契约与相关 Go 或 E2E 测试 | API、权限、response contract、导入、审计或服务边界变化    |
+| `src/server/source/`、`prisma/`、`cmd/argus-seed/`                            | README、后端契约与隔离数据库验收入口 | schema、migration、seed、来源字段、缓存、队列或持久化变化 |
+| `.env.example`、`package.json`、`prisma.config.ts`、`.github/workflows/`、`vitest.config.ts`、`playwright.config.ts`                | README 的开发与验证、部署说明和对应 CI | 安装、命令、环境变量、CI、测试入口或部署前提变化          |
+| `tests/`、`e2e/`                                                                                                                    | README 的验证入口与对应 CI。结果记录在当次交付 | 新增、删除或改变验证场景                                  |
 | `README.md`、`DESIGN.md` 或 `docs/`                                                                                                 | 受影响的反向链接和本文件路由表                                                                       | 文件职责、标题、链接、权威范围或语言变化                  |
 
 ## 开发与验证
@@ -112,16 +111,11 @@ Client component 不得直接 import `prisma`、Node.js API 或 server-only stor
 ```bash
 pnpm install --frozen-lockfile
 pnpm db:generate
-pnpm lint
-pnpm format:check
-pnpm typecheck
-pnpm test
-pnpm test:go
-pnpm test:e2e
+pnpm check
 pnpm build
 ```
 
-数据库相关变更另外执行 `pnpm prisma validate`、`pnpm db:migrate` 和必要的 seed。`format:check` 当前由 `.prettierignore` 排除 Markdown，因此文档变更还必须执行 `git diff --check`，并人工检查链接、路径和重复内容。
+浏览器测试按 [README](./README.md#开发与验证) 在 Demo 生产构建上执行。数据库相关变更另外执行 `pnpm prisma validate`、`pnpm db:migrate` 和必要的 seed。`format:check` 当前由 `.prettierignore` 排除 Markdown，因此文档变更还必须执行 `git diff --check`，并人工检查链接、路径和重复内容。
 
 ## 变更纪律
 
