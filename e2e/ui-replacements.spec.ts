@@ -114,7 +114,7 @@ test("stateful refresh waits for the real job and never turns errors into succes
   });
   await page.goto("/");
   await page.getByRole("button", { name: "Overview", exact: true }).click();
-  const refresh = page.locator(".page-heading button");
+  const refresh = page.locator(".overview-page-heading button[data-state]");
   await refresh.click();
   await expect(page.getByRole("dialog", { name: "登录", exact: true })).toBeVisible();
   await expect(refresh).toHaveAttribute("data-state", "idle");

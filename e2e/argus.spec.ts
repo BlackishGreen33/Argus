@@ -373,3 +373,119 @@ test("component deletion asks for confirmation before changing data", async ({ p
   await expect(confirm).toHaveCount(0);
   await expect(editor).toBeVisible();
 });
+
+test("project guide restores Guest focus and keeps Triage search and pagination", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Triage", exact: true })).toBeVisible();
+  await expect(page.getByLabel("登录 Admin")).toBeVisible();
+
+  const search = page.getByLabel("筛选当前漏洞列表");
+  const filtered = page.waitForResponse((response) => new URL(response.url()).searchParams.get("query") === "CVE");
+  await search.fill("CVE");
+  await filtered;
+  const pagination = page.getByRole("navigation", { name: "分页", exact: true });
+  await pagination.getByRole("link", { name: "下一页", exact: true }).click();
+  const selectedPage = pagination.locator('[aria-current="page"]');
+  await expect(selectedPage).toHaveText("2");
+
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/api/") && !["GET", "HEAD", "OPTIONS"].includes(request.method())) {
+      writes.push(request.method());
+    }
+  });
+
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  const trigger = page.getByRole("button", { name: "项目说明", exact: true });
+  await trigger.press("Enter");
+  const project = page.getByRole("dialog", { name: "项目说明", exact: true });
+  await expect(project.getByRole("heading", { name: "架构", exact: true })).toBeVisible();
+  await expect(project).toContainText("Next.js route.go → Go API");
+  await expect(project).toContainText("先预览，再合并");
+  await expect(project).toContainText("History");
+  await expect(project.getByRole("button", { name: "关闭", exact: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(project).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+
+  const helpTrigger = page.getByRole("button", { name: "帮助", exact: true });
+  await helpTrigger.click();
+  const help = page.getByRole("dialog", { name: "帮助与文档", exact: true });
+  await expect(help).toContainText("快捷键");
+  await expect(help).toContainText("搜索区别");
+  await expect(help.getByRole("link", { name: "REST API 文档" })).toHaveAttribute("href", "/api/docs");
+  await page.keyboard.press("Escape");
+  await expect(help).toHaveCount(0);
+  await expect(helpTrigger).toBeFocused();
+
+  await expect(page).toHaveURL(/\/$/);
+  await page.getByRole("button", { name: "Triage", exact: true }).click();
+  await expect(search).toHaveValue("CVE");
+  await expect(selectedPage).toHaveText("2");
+  expect(writes).toEqual([]);
+});
+
+test("Admin can read and close the mobile project guide in each theme with reduced motion", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.getByLabel("登录 Admin").click();
+  await signInAsAdmin(page);
+  await expect(page.getByLabel("退出 Admin")).toBeVisible();
+
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/api/") && !["GET", "HEAD", "OPTIONS"].includes(request.method())) {
+      writes.push(request.method());
+    }
+  });
+
+  for (const { theme, width, locale, label, closeLabel } of [
+    { theme: "terracotta", width: 390, locale: "zh-CN", label: "项目说明", closeLabel: "关闭" },
+    { theme: "olive", width: 320, locale: "zh-TW", label: "專案說明", closeLabel: "關閉" },
+    { theme: "graphite", width: 390, locale: "en", label: "Project guide", closeLabel: "Close" },
+    { theme: "graphite", width: 768, locale: "en", label: "Project guide", closeLabel: "Close" },
+  ]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.evaluate(
+      ({ theme: savedTheme, locale: savedLocale }) => {
+        localStorage.setItem("argus_theme", savedTheme);
+        localStorage.setItem("argus_locale", savedLocale);
+      },
+      { theme, locale },
+    );
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await expect(page.locator("html")).toHaveAttribute("lang", locale);
+    const auth = await page.request.get("/api/auth/me");
+    expect((await auth.json()).data.role).toBe("admin");
+
+    const navigation = page.locator('[aria-controls="app-sidebar-nav app-sidebar-footer"]');
+    await expect(navigation).toHaveAttribute("aria-expanded", "false");
+    await navigation.click();
+    await page.getByRole("button", { name: "Overview", exact: true }).click();
+    await navigation.click();
+    const trigger = page.getByRole("button", { name: label, exact: true });
+    await trigger.click();
+    const project = page.getByRole("dialog", { name: label, exact: true });
+    await expect(project).toContainText("Supabase Postgres");
+    await expect(project.getByText("Next.js route.go → Go API", { exact: true })).toBeVisible();
+    await expect
+      .poll(() =>
+        project.evaluate(
+          (node) => node.scrollWidth <= node.clientWidth && node.getBoundingClientRect().right <= innerWidth,
+        ),
+      )
+      .toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    const close = project.getByRole("button", { name: closeLabel, exact: true });
+    const target = (await close.boundingBox())!;
+    expect(target.width).toBeGreaterThanOrEqual(44);
+    expect(target.height).toBeGreaterThanOrEqual(44);
+    await close.click();
+    await expect(project).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+  }
+  expect(writes).toEqual([]);
+});

@@ -9,7 +9,7 @@ interface NavButtonProps {
   active?: boolean;
   icon: ReactNode;
   label: string;
-  onClick?: () => void;
+  onClick?: React.MouseEventHandler<HTMLButtonElement>;
   href?: string;
   collapsed?: boolean;
 }

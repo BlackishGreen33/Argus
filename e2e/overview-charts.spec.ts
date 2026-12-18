@@ -174,7 +174,7 @@ test("chart legends stay usable at narrow widths and across themes and locales",
       await expect(page.locator(".severity-center")).toContainText(label);
       await expect(page.locator(".ecosystem-ranking")).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-      const refresh = (await page.locator(".page-heading button").boundingBox())!;
+      const refresh = (await page.locator(".overview-page-heading button[data-state]").boundingBox())!;
       expect(refresh.x + refresh.width).toBeLessThanOrEqual(width);
     }
   }

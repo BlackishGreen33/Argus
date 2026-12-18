@@ -17,7 +17,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import { argusQueryKeys, useArgusQueries } from "@/client/hooks/useArgusQueries";
 import { useKeyboardShortcuts } from "@/client/hooks/useKeyboardShortcuts";
@@ -27,7 +27,7 @@ import { useArgusUiState } from "@/client/state/argus";
 import { CommandPalette } from "@/components/CommandPalette";
 import { ComponentEditor } from "@/components/components/ComponentEditor";
 import { ComponentsPage } from "@/components/components/ComponentsPage";
-import { HelpPanel } from "@/components/layout/HelpPanel";
+import { HelpPanel, type HelpTopic } from "@/components/layout/HelpPanel";
 import { NavButton } from "@/components/layout/Navigation";
 import { NotificationPanel } from "@/components/layout/NotificationPanel";
 import { SettingsPanel } from "@/components/layout/SettingsPanel";
@@ -51,6 +51,13 @@ export const ArgusApp: React.FC<ArgusAppProps> = () => {
   const queryClient = useQueryClient();
   const ui = useArgusUiState();
   const drawerTriggerRef = useRef<HTMLElement | null>(null);
+  const helpTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const [helpTopic, setHelpTopic] = useState<HelpTopic>("help");
+  const openHelp = (topic: HelpTopic, trigger: HTMLButtonElement) => {
+    helpTriggerRef.current = trigger;
+    setHelpTopic(topic);
+    ui.setHelpOpen(true);
+  };
   const { notify } = useToast();
   const { t } = useI18n();
   const queries = useArgusQueries({
@@ -372,7 +379,7 @@ export const ArgusApp: React.FC<ArgusAppProps> = () => {
             <NavButton
               icon={<CircleHelp size={16} />}
               label={t("nav.help")}
-              onClick={() => ui.setHelpOpen(true)}
+              onClick={(event) => openHelp("help", event.currentTarget)}
               collapsed={ui.sidebarCollapsed}
             />
           </div>
@@ -598,6 +605,7 @@ export const ArgusApp: React.FC<ArgusAppProps> = () => {
                 onLogin={() => ui.setLoginOpen(true)}
                 onToast={notify}
                 onRefresh={loadData}
+                onProjectGuide={(event) => openHelp("project", event.currentTarget)}
               />
             )}
           </PageTransition>
@@ -662,7 +670,7 @@ export const ArgusApp: React.FC<ArgusAppProps> = () => {
         collapsed={ui.sidebarCollapsed}
         onCollapsedChange={ui.setSidebarCollapsed}
       />
-      <HelpPanel open={ui.helpOpen} onOpenChange={ui.setHelpOpen} />
+      <HelpPanel open={ui.helpOpen} topic={helpTopic} onOpenChange={ui.setHelpOpen} triggerRef={helpTriggerRef} />
       <NotificationPanel
         open={ui.notificationsOpen}
         onOpenChange={ui.setNotificationsOpen}
