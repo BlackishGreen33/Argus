@@ -16,6 +16,7 @@
 ## 目录
 
 - [产品定位](#产品定位)
+- [设计亮点](#设计亮点)
 - [功能范围](#功能范围)
 - [技术基线](#技术基线)
 - [快速开始](#快速开始)
@@ -30,7 +31,15 @@
 
 ## 产品定位
 
-Argus 把来源字段、评分、影响范围和组件关系放进同一条审查路径：在 Overview 查看风险分布，在 Triage 中筛选和分流，再通过详情抽屉、History 与 AuditEvent 保留决策上下文。CVE 只从内置 SQL 导入，Component 提供独立 CRUD，CPE 关系以候选形式展示并要求人工确认。
+Argus 将漏洞公告与组件清单匹配。管理员在 Triage 的 Impact 中逐项确认组件是否受影响，单独设置 CVE 的处理状态，并在 History 中查阅审查记录。
+
+## 设计亮点
+
+- **把组件影响和漏洞状态分开记录。** [匹配器](./src/server/source/source.go)比较漏洞影响范围与组件的 CPE 前缀。仓库内置的 1,000 条 CVE 和 398 个组件得到 3,576 条候选关联。每个 CVE 与组件包标识（PURL）的组合单独保留确认或排除结果。
+- **合并预览过的同一批数据。** [导入处理器](./src/server/store/imports.go)保存来源校验和、暂存记录、统计和样本。合并按 CVE 编号与 PURL 更新来源字段，保留人工分流和候选审查结果。新来源缺少的记录标记为 `sourceMissing`，原记录和历史仍可查。
+- **批量操作可以追到单条 CVE。** [批量分流](./src/server/store/writes.go)在同一笔 Postgres 事务中锁定命中的记录、更新状态、为每条 CVE 写入 `STATUS_CHANGED`，并追加一条 `BATCH_STATUS_CHANGED`。审计写入失败会回滚状态变更。
+
+[交互架构图](https://argus-vulnerability-triage.vercel.app/project-guide)可分别查看来源导入和人工分流。工作台入口在 Overview 标题旁的「项目说明」。
 
 ## 功能范围
 
@@ -193,7 +202,40 @@ Next.js 16.5 通过 `experimental.goRoutes` 编译 [API adapter](./src/app/api/%
 
 ## 数据与架构
 
-来源文件是 `src/server/source/comp.sql` 和 `src/server/source/vul.sql`。前端经 `src/client/http.ts` 调用 `/api/*`。单一 Next.js 原生 Go 路由将请求交给 `src/server/api/`，由各领域的处理器验证请求、调用对应服务并返回响应。SQL 来源编译时嵌入 Go。
+```mermaid
+flowchart TB
+  UI["浏览器工作台"]
+  subgraph web["Vercel · Next.js"]
+    Go["Go API"]
+    SQL[/"内置 SQL"/]
+    Import["导入处理器"]
+    Demo[("进程内存")]
+    Go -->|预览与合并| Import
+    SQL -->|解析| Import
+    Go -.->|Demo 模式| Demo
+  end
+  subgraph supa["Supabase"]
+    Auth["Auth"]
+    DB[("Postgres")]
+  end
+  subgraph optional["Upstash · 可选"]
+    Jobs["QStash"]
+    Redis[("Redis")]
+  end
+  UI -->|同源 API| Go
+  Go -->|验证身份| Auth
+  Go <-->|分流与审计| DB
+  Import -->|暂存与合并| DB
+  Import <-.->|投递与回调| Jobs
+  Go -.->|读缓存| Redis
+  style Go fill:#a84d32,color:#fff,stroke:#a84d32
+```
+
+[工作台](./src/client/http.ts)通过同源 `/api/*` 请求 [Go API](./src/server/api/)。Go 在编译时嵌入两份 [SQL 来源](./src/server/source/)。
+
+正式站通过 Supabase Auth 验证身份，用 pgx 读写 Postgres。Demo 从进程内样本读取，重启后重置。Redis 不可用时直接读数据源，QStash 未配置或投递失败时由 Go 同步生成预览。
+
+### 导入时序
 
 在 Overview 的“内建数据刷新”区，Admin 可点“读取来源”生成预览。所有用户都可以点“查看来源样本”，查看 `vul.sql` 的首个 CVE 编号和 `comp.sql` 的首个组件 PURL。Admin 点“合并更新”会将本次读取的整批来源记录写入工作台。
 

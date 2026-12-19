@@ -403,19 +403,34 @@ test("project guide opens for Guest and keeps Triage search and pagination", asy
   const project = await opened;
   await project.setViewportSize({ width: 1440, height: 1000 });
   await expect(project).toHaveURL(/\/project-guide$/);
+  await expect(project).toHaveTitle("项目说明 | Argus");
   await expect(project.getByRole("heading", { name: "项目说明", exact: true })).toBeVisible();
-  const architecture = project.getByRole("figure", { name: "架构", exact: true });
+  const architecture = project.getByRole("figure", { name: "系统架构", exact: true });
+  await expect(architecture.getByRole("img", { name: /Go API.*Supabase Auth.*Postgres/ })).toBeVisible();
   for (const service of [
     "Vercel Web",
+    "Go API",
+    "导入处理器",
     "Supabase Auth",
     "Supabase Postgres",
     "Upstash Redis",
     "Upstash QStash",
     "Demo",
   ]) {
-    await expect(architecture.getByText(service, { exact: true })).toBeVisible();
+    await expect(architecture.getByText(service, { exact: true }).filter({ visible: true })).toBeVisible();
   }
-  await expect(project.getByText("先预览，再合并", { exact: true })).toBeVisible();
+  for (const [flow, caption] of [
+    ["来源导入", "同一批暂存数据"],
+    ["人工分流", "审计记录"],
+    ["全图", "CPE 前缀"],
+  ]) {
+    const button = architecture.getByRole("button", { name: flow, exact: true });
+    await button.press("Enter");
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    await expect(architecture.getByRole("button", { pressed: true })).toHaveCount(1);
+    await expect(architecture.locator("figcaption")).toContainText(caption);
+  }
+  await expect(project.getByRole("heading", { name: "更新来源，保留人工判断" })).toBeVisible();
   await project.close();
   await expect(trigger).toBeFocused();
 
@@ -482,7 +497,8 @@ test("Admin can open the mobile project guide in each theme with reduced motion"
     const project = await opened;
     await project.setViewportSize({ width, height: 844 });
     await expect(project.getByRole("heading", { name: label, exact: true })).toBeVisible();
-    await expect(project.getByText("Supabase Postgres", { exact: true })).toBeVisible();
+    await expect(project).toHaveTitle(`${label} | Argus`);
+    await expect(project.getByText("Supabase Postgres", { exact: true }).filter({ visible: true })).toBeVisible();
     await expect(project.locator("html")).toHaveAttribute("data-theme", theme);
     await expect(project.locator("html")).toHaveAttribute("lang", locale);
     expect(await project.locator("html").evaluate((node) => node.scrollWidth)).toBe(width);

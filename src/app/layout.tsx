@@ -1,7 +1,6 @@
 import "./tailwind.css";
 import "./globals.scss";
 
-import type { Metadata } from "next";
 import { Geist } from "next/font/google";
 import type React from "react";
 
@@ -9,15 +8,9 @@ import { QueryProvider } from "@/client/providers/QueryProvider";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { I18nProvider } from "@/i18n";
-import { serverMessages } from "@/i18n/server";
 import { cn } from "@/utils/cn";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
-
-export const metadata: Metadata = {
-  title: serverMessages.meta.title,
-  description: serverMessages.meta.description,
-};
 
 interface RootLayoutProps {
   children: React.ReactNode;
