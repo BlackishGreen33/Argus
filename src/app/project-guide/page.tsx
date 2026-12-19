@@ -63,17 +63,49 @@ export default function ProjectGuidePage() {
           </div>
           <div className="mt-3 grid gap-6 border-y border-(--app-line) py-6 md:grid-cols-3 md:gap-0 md:divide-x md:divide-(--app-line)">
             {[
-              { icon: ScanSearch, title: "matches", body: "matchBody", detail: "scope" },
-              { icon: GitMerge, title: "preview", body: "previewBody", detail: "missing" },
-              { icon: FileClock, title: "audit", body: "auditBody", detail: "history" },
-            ].map(({ icon: Icon, title, body, detail }) => (
-              <section key={title} className="space-y-2.5 text-[14px] leading-[1.7] md:px-6 md:first:pl-0 md:last:pr-0">
+              {
+                icon: ScanSearch,
+                title: "matches",
+                body: "matchBody",
+                detail: "scope",
+                source: "decisionLink",
+                href: `${ARGUS_REPO_URL}/blob/93600f44601214657bd4e52f932fc535e6bf8c70/docs/decisions.md`,
+              },
+              {
+                icon: GitMerge,
+                title: "preview",
+                body: "previewBody",
+                detail: "missing",
+                source: "importLink",
+                href: "https://www.postgresql.org/docs/current/sql-insert.html#SQL-ON-CONFLICT",
+              },
+              {
+                icon: FileClock,
+                title: "audit",
+                body: "auditBody",
+                detail: "history",
+                source: "auditLink",
+                href: "https://martinfowler.com/eaaDev/AuditLog.html",
+              },
+            ].map(({ icon: Icon, title, body, detail, source, href }) => (
+              <section
+                key={title}
+                className="flex flex-col gap-2.5 text-[14px] leading-[1.7] md:px-6 md:first:pl-0 md:last:pr-0"
+              >
                 <h3 className="flex items-center gap-2 text-[16px] font-semibold">
                   <Icon size={19} aria-hidden className="shrink-0 text-(--accent-deep)" />
                   {t(`help.project.${title}`)}
                 </h3>
                 <p>{t(`help.project.${body}`)}</p>
                 <p className="text-(--app-ink-soft)">{t(`help.project.${detail}`)}</p>
+                <a
+                  href={href}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-auto inline-flex min-h-11 items-center gap-1 self-start font-medium text-(--accent-deep) underline-offset-4 hover:underline"
+                >
+                  {t(`help.project.${source}`)} <ArrowUpRight size={15} aria-hidden className="shrink-0" />
+                </a>
               </section>
             ))}
           </div>

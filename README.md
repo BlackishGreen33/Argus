@@ -35,11 +35,36 @@ Argus 将漏洞公告与组件清单匹配。管理员在 Triage 的 Impact 中�
 
 ## 设计亮点
 
-- **把组件影响和漏洞状态分开记录。** [匹配器](./src/server/source/source.go)比较漏洞影响范围与组件的 CPE 前缀。仓库内置的 1,000 条 CVE 和 398 个组件得到 3,576 条候选关联。每个 CVE 与组件包标识（PURL）的组合单独保留确认或排除结果。
-- **合并预览过的同一批数据。** [导入处理器](./src/server/store/imports.go)保存来源校验和、暂存记录、统计和样本。合并按 CVE 编号与 PURL 更新来源字段，保留人工分流和候选审查结果。新来源缺少的记录标记为 `sourceMissing`，原记录和历史仍可查。
-- **批量操作可以追到单条 CVE。** [批量分流](./src/server/store/writes.go)在同一笔 Postgres 事务中锁定命中的记录、更新状态、为每条 CVE 写入 `STATUS_CHANGED`，并追加一条 `BATCH_STATUS_CHANGED`。审计写入失败会回滚状态变更。
+### 逐个组件审查漏洞影响
 
-[交互架构图](https://argus-vulnerability-triage.vercel.app/project-guide)可分别查看来源导入和人工分流。工作台入口在 Overview 标题旁的「项目说明」。
+Argus 的[匹配器](./src/server/source/source.go)比较漏洞公告列出的受影响产品标识（CPE）与组件的 CPE。两个标识中有一个是另一个的前缀时，Argus 就把这组漏洞和组件列入待审查清单。[内置数据测试](./src/server/source/source_test.go)核对了 1,000 条漏洞公告、398 个组件和 3,576 组配对。其中 295 条漏洞各自匹配了多个组件。
+
+管理员在 Impact 逐个判断漏洞是否影响某个组件。Argus 按漏洞编号（CVE ID）和组件包标识（PURL）保存每组配对的审查结论。管理员在 Triage 修改漏洞的整体处理状态时，Argus 只更新漏洞记录的 `triageStatus`，保留各组件的审查结论。[初版设计决策](https://github.com/BlackishGreen33/Argus/blob/93600f44601214657bd4e52f932fc535e6bf8c70/docs/decisions.md)说明了保留人工复核的原因。产品标识的前缀相同，只能说明该组件值得核查。
+
+### 管理员预览哪一批，Argus 就合并哪一批
+
+[初版导入方案](https://github.com/BlackishGreen33/Argus/blob/93600f44601214657bd4e52f932fc535e6bf8c70/docs/plan.md)把来源数据和本地判断分开保存。[导入处理器](./src/server/store/imports.go)按以下规则管理来源版本。
+
+1. **标识来源。** Argus 为两份内置 SQL 文件计算一个 SHA-256 校验值，把校验值、漏洞与组件的数量和预览样本一起记在导入任务里。校验值标识文件内容，任务编号区分每次导入。
+2. **固定合并范围。** Argus 用任务编号关联整批暂存记录。管理员点击「合并更新」后，Argus 只读取这个任务的暂存记录。PostgreSQL 的[事务级咨询锁](https://www.postgresql.org/docs/current/explicit-locking.html#ADVISORY-LOCKS)让不同任务的合并操作依次执行。
+3. **按字段更新。** Argus 使用 [PostgreSQL UPSERT](https://www.postgresql.org/docs/current/sql-insert.html#SQL-ON-CONFLICT) 按 CVE 编号和 PURL 分别新增或更新漏洞与组件。导入程序更新公告、版本等来源字段，保留管理员设置的漏洞处理状态和组件审查结论。新来源缺少某条记录时，Argus 将它标为 `sourceMissing`，保留原记录和历史。
+
+这个机制让管理员能够核对导入批次。工作台不提供按任意时间点恢复整库的操作。
+
+### 一次批量分流，两种查询范围
+
+管理员批量修改漏洞状态时，[Go API](./src/server/store/writes.go) 先按固定顺序锁定选中的漏洞，再更新处理状态。Argus 为每条匹配到的漏洞写入一条 `STATUS_CHANGED`，最后为整批操作写入一条 `BATCH_STATUS_CHANGED`。这些写入共用[一笔 PostgreSQL 事务](https://www.postgresql.org/docs/current/tutorial-transactions.html)。任何一步失败，数据库都会撤销本次状态修改和对应的审计记录。
+
+Argus 将业务操作写入 `AuditEvent`，这种做法符合 Martin Fowler 描述的 [Audit Log 模式](https://martinfowler.com/eaaDev/AuditLog.html)。[查询程序](./src/server/store/reads.go)分别从同一张表读取两种范围的记录。
+
+| 用户打开的位置 | 正式站查询的记录 |
+| --- | --- |
+| 通知面板 | `GET /api/audit-events` 按时间倒序返回全站最近 100 条操作，包含批量分流记录。 |
+| Triage → 漏洞详情 → History | `GET /api/cves/:cveId` 先按漏洞筛选，再按时间倒序返回该漏洞最近 30 条操作。用户可以查到谁在何时把状态改成了什么。 |
+
+一条操作离开全站最近 100 条记录后，只要它仍在该漏洞最近 30 条操作之内，用户就能在 History 查到它。History 显示操作记录，不提供历史版本还原。
+
+用户可以在 Overview 标题旁打开[项目说明](https://argus-vulnerability-triage.vercel.app/project-guide)，分别查看来源导入和人工分流的数据流向。
 
 ## 功能范围
 
@@ -233,7 +258,7 @@ flowchart TB
 
 [工作台](./src/client/http.ts)通过同源 `/api/*` 请求 [Go API](./src/server/api/)。Go 在编译时嵌入两份 [SQL 来源](./src/server/source/)。
 
-正式站通过 Supabase Auth 验证身份，用 pgx 读写 Postgres。Demo 从进程内样本读取，重启后重置。Redis 不可用时直接读数据源，QStash 未配置或投递失败时由 Go 同步生成预览。
+正式站的 Go API 通过 Supabase Auth 验证用户身份，用 pgx 读写 Postgres。Demo 模式把样本数据保存在进程内存中，服务重启后会重置样本。Redis 不可用时，Go API 直接读取数据源。QStash 未配置或投递失败时，Go API 同步生成预览。
 
 ### 导入时序
 

@@ -337,10 +337,11 @@ const zhCN: MessageMap = {
   "help.project.import": "来源导入",
   "help.project.review": "人工分流",
   "help.project.overviewText":
-    "Argus 把漏洞公告和组件清单按 CPE 前缀匹配。管理员在 Impact 判断每个组件是否受影响，在 Triage 记录整条漏洞的处理状态。",
+    "Argus 比对漏洞公告与组件清单中的产品标识（CPE），找出 CPE 前缀匹配的组件。管理员在 Impact 判断哪些组件受影响，在 Triage 记录漏洞的处理状态。",
   "help.project.importText":
-    "管理员先核对来源样本和候选数量，再合并同一批暂存数据。未配置 QStash 时，Go 直接生成预览。",
-  "help.project.reviewText": "Guest 可以查看证据。Go 校验管理员身份后，把分流状态和审计记录写入同一笔事务。",
+    "管理员在 Overview 核对漏洞和组件的样本与数量。管理员点击「合并更新」后，Go API 按任务编号读取同一批暂存数据，再更新工作台。未配置 QStash 时，Go API 直接生成预览。",
+  "help.project.reviewText":
+    "访客可以查看漏洞证据。管理员提交分流决定后，Go API 验证管理员身份，再把漏洞状态和审计记录写入同一笔 PostgreSQL 事务。",
   "help.project.workbench": "浏览器工作台",
   "help.project.sources": "内置来源",
   "help.project.go": "权限与分流",
@@ -359,23 +360,29 @@ const zhCN: MessageMap = {
   "help.project.run": "导入请求",
   "help.project.jobs": "投递与回调",
   "help.project.highlights": "创新与设计亮点",
-  "help.project.matches": "匹配只生成候选",
+  "help.project.matches": "同一漏洞，逐个组件判断影响",
   "help.project.matchBody":
-    "内置的 1,000 条 CVE 与 398 个组件按 CPE 前缀比对，产生 3,576 条候选关联。管理员在 Impact 逐项确认或排除。",
-  "help.project.preview": "更新来源，保留人工判断",
+    "Argus 比对内置的 1,000 条漏洞公告和 398 个组件，找出 3,576 组待审查的漏洞与组件配对。其中 295 条漏洞各自匹配了多个组件。",
+  "help.project.preview": "只合并管理员预览过的来源版本",
   "help.project.previewBody":
-    "预览和合并使用同一批暂存数据。合并按 CVE 编号和 PURL 更新来源字段，保留分流状态和关联审查结果。",
-  "help.project.missing": "本次来源缺少的漏洞和组件会标为缺失，原有记录和审查历史仍可查。",
-  "help.project.audit": "批量分流，逐条可查",
+    "Argus 用两份 SQL 文件的校验值标识来源版本。导入程序把解析结果写入暂存表。管理员核对预览后，Argus 按导入任务编号取回同一批记录进行合并。",
+  "help.project.missing":
+    "Argus 用 PostgreSQL 的 UPSERT 按 CVE 编号更新公告，按 PURL 更新组件。导入程序保留管理员设置的漏洞状态和各组件的审查结论。新来源缺少某条记录时，Argus 将它标为缺失并保留历史。",
+  "help.project.audit": "批量修改状态，按漏洞查历史",
   "help.project.auditBody":
-    "Postgres 在一笔事务内更新状态、记录本次批量操作，并为每条命中的 CVE 写入审计。任一写入失败，整批回滚。",
-  "help.project.history": "每条 CVE 的 History 都能追溯操作者、变更时间和新状态。",
-  "help.project.walkthrough": "查看路径",
+    "管理员批量分流时，Go API 先锁定选中的漏洞，再更新状态、写入一条批次记录，并为每条漏洞写入一条审计记录。PostgreSQL 在同一笔事务中提交这些变更。任一写入失败，数据库就撤销整批变更。",
+  "help.project.history":
+    "通知面板显示全站最近 100 条操作。用户打开一条漏洞的 History 时，Argus 先按漏洞筛选审计日志，再取最近 30 条操作。用户可以查看每次分流的操作人、时间和新状态。",
+  "help.project.walkthrough": "工作台操作路径",
   "help.project.walkthroughBody":
-    "Overview 查看来源样本，Components 核对组件版本，Triage 的 Impact 查看候选关联，History 查看分流记录。",
-  "help.project.scope": "同一条 CVE 下，每个组件的包标识（PURL）都有独立的审查结果。",
+    "你可以在 Overview 核对来源样本，在 Components 查看组件版本。打开 Triage 中的一条漏洞，切换到 Impact 查看候选组件和审查结论，切换到 History 查看操作记录。",
+  "help.project.decisionLink": "Argus 初版设计决策",
+  "help.project.importLink": "PostgreSQL 如何新增或更新记录",
+  "help.project.auditLink": "Martin Fowler 对审计日志的说明",
+  "help.project.scope":
+    "管理员在 Impact 逐个判断组件是否受影响。Argus 按漏洞编号（CVE ID）和组件包标识（PURL）保存每组配对的结论。管理员在 Triage 修改漏洞的整体处理状态时，Argus 会保留各组件的结论。",
   "help.project.mapAlt":
-    "浏览器请求 Vercel 上的 Go API。Go 通过 Supabase Auth 验证身份，将分流和审计写入 Postgres。导入处理器解析内置 SQL，暂存后合并。Redis 缓存读取结果，QStash 投递导入任务，两者均可选。Demo 使用进程内存。",
+    "浏览器请求 Vercel 上的 Go API。Go API 通过 Supabase Auth 验证用户身份，将分流状态和审计记录写入 Postgres。导入处理器解析内置 SQL，暂存并合并数据。Argus 可使用 Redis 缓存查询结果，使用 QStash 分派导入任务。Demo 将数据保存在进程内存中。",
   "help.title": "帮助与文档",
   "help.description": "用最短路径完成漏洞分流、组件核对和导入复核。",
   "help.shortcuts": "快捷键",
@@ -654,10 +661,11 @@ const zhTW: MessageMap = {
   "help.project.import": "來源匯入",
   "help.project.review": "人工分流",
   "help.project.overviewText":
-    "Argus 依 CPE 前綴比對漏洞公告和元件清單。管理員在 Impact 判斷各元件是否受影響，在 Triage 記錄整筆漏洞的處理狀態。",
+    "Argus 比對漏洞公告與元件清單中的產品識別碼（CPE），找出 CPE 前綴相符的元件。管理員在 Impact 判斷哪些元件受影響，在 Triage 記錄漏洞的處理狀態。",
   "help.project.importText":
-    "管理員先核對來源樣本和候選數量，再合併同一批暫存資料。未設定 QStash 時，Go 直接產生預覽。",
-  "help.project.reviewText": "Guest 可以查看證據。Go 驗證管理員身分後，把分流狀態和稽核紀錄寫入同一筆交易。",
+    "管理員在 Overview 核對漏洞和元件的樣本與數量。管理員按下「合併更新」後，Go API 依任務編號讀取同一批暫存資料，再更新工作台。未設定 QStash 時，Go API 直接產生預覽。",
+  "help.project.reviewText":
+    "訪客可以查看漏洞證據。管理員提交分流決定後，Go API 驗證管理員身分，再把漏洞狀態和稽核紀錄寫入同一筆 PostgreSQL 交易。",
   "help.project.workbench": "瀏覽器工作台",
   "help.project.sources": "內建來源",
   "help.project.go": "權限與分流",
@@ -676,23 +684,29 @@ const zhTW: MessageMap = {
   "help.project.run": "匯入請求",
   "help.project.jobs": "派送與回呼",
   "help.project.highlights": "創新與設計亮點",
-  "help.project.matches": "比對只產生候選",
+  "help.project.matches": "同一漏洞，逐一判斷各元件的影響",
   "help.project.matchBody":
-    "內建的 1,000 筆 CVE 與 398 個元件按 CPE 前綴比對，產生 3,576 條候選關聯。管理員在 Impact 逐項確認或排除。",
-  "help.project.preview": "更新來源，保留人工判斷",
+    "Argus 比對內建的 1,000 筆漏洞公告和 398 個元件，找出 3,576 組待審查的漏洞與元件配對。其中 295 筆漏洞各自對應多個候選元件。",
+  "help.project.preview": "只合併管理員預覽過的來源版本",
   "help.project.previewBody":
-    "預覽和合併使用同一批暫存資料。合併依 CVE 編號和 PURL 更新來源欄位，保留分流狀態和關聯審查結果。",
-  "help.project.missing": "本次來源缺少的漏洞和元件會標為缺失，原有紀錄和審查歷史仍可查。",
-  "help.project.audit": "批次分流，逐筆可查",
+    "Argus 用兩份 SQL 檔案的校驗值識別來源版本。匯入程式把解析結果寫入暫存表。管理員核對預覽後，Argus 依匯入任務編號取回同一批紀錄進行合併。",
+  "help.project.missing":
+    "Argus 用 PostgreSQL 的 UPSERT 依 CVE 編號更新公告，依 PURL 更新元件。匯入程式保留管理員設定的漏洞狀態和各元件的審查結論。新來源缺少某筆紀錄時，Argus 將它標為缺失並保留歷史。",
+  "help.project.audit": "批次修改狀態，按漏洞查歷史",
   "help.project.auditBody":
-    "Postgres 在一筆交易內更新狀態、記錄本次批次操作，並為每筆命中的 CVE 寫入稽核紀錄。任一寫入失敗，整批回復。",
-  "help.project.history": "每筆 CVE 的 History 都能追溯操作者、變更時間和新狀態。",
-  "help.project.walkthrough": "查看路徑",
+    "管理員批次分流時，Go API 先鎖定選取的漏洞，再更新狀態、寫入一筆批次紀錄，並為每筆漏洞寫入一筆稽核紀錄。PostgreSQL 在同一筆交易中提交這些變更。任一寫入失敗，資料庫就撤銷整批變更。",
+  "help.project.history":
+    "通知面板顯示全站最近 100 筆操作。使用者開啟一筆漏洞的 History 時，Argus 先按漏洞篩選稽核日誌，再取最近 30 筆操作。使用者可以查看每次分流的操作者、時間與新狀態。",
+  "help.project.walkthrough": "工作台操作路徑",
   "help.project.walkthroughBody":
-    "Overview 查看來源樣本，Components 核對元件版本，Triage 的 Impact 查看候選關聯，History 查看分流紀錄。",
-  "help.project.scope": "同一筆 CVE 下，每個元件的套件識別碼（PURL）都有獨立的審查結果。",
+    "你可以在 Overview 核對來源樣本，在 Components 查看元件版本。開啟 Triage 中的一筆漏洞，切換到 Impact 查看候選元件和審查結論，切換到 History 查看操作紀錄。",
+  "help.project.decisionLink": "Argus 初版設計決策",
+  "help.project.importLink": "PostgreSQL 如何新增或更新紀錄",
+  "help.project.auditLink": "Martin Fowler 對稽核日誌的說明",
+  "help.project.scope":
+    "管理員在 Impact 逐一判斷元件是否受影響。Argus 依漏洞編號（CVE ID）和套件識別碼（PURL）保存每組配對的結論。管理員在 Triage 修改漏洞的整體處理狀態時，Argus 會保留各元件的結論。",
   "help.project.mapAlt":
-    "瀏覽器請求 Vercel 上的 Go API。Go 透過 Supabase Auth 驗證身分，將分流和稽核寫入 Postgres。匯入處理器解析內建 SQL，暫存後合併。Redis 快取讀取結果，QStash 派送匯入工作，兩者均可選。Demo 使用行程記憶體。",
+    "瀏覽器請求 Vercel 上的 Go API。Go API 透過 Supabase Auth 驗證使用者身分，將分流狀態和稽核紀錄寫入 Postgres。匯入處理器解析內建 SQL，暫存並合併資料。Argus 可使用 Redis 快取查詢結果，使用 QStash 派送匯入任務。Demo 將資料保存在行程記憶體中。",
   "help.title": "幫助與文件",
   "help.description": "用最短路徑完成漏洞分流、元件核對和匯入複核。",
   "help.shortcuts": "快捷鍵",
@@ -1044,11 +1058,11 @@ const en: MessageMap = {
   "help.project.import": "Import",
   "help.project.review": "Triage",
   "help.project.overviewText":
-    "Argus matches advisories to components by CPE prefix. Admins review each component in Impact and track the status of the vulnerability in Triage.",
+    "Argus compares the CPE product identifiers in vulnerability advisories and the component inventory. A prefix match puts a component on the review list. Admins assess each component in Impact and set the vulnerability’s overall status in Triage.",
   "help.project.importText":
-    "An admin checks samples and match counts, then merges that same staged batch. Without QStash, Go prepares the preview synchronously.",
+    "An admin checks the samples and record counts in Overview. When the admin selects Merge updates, the Go API uses the job ID to retrieve the same staged records. If QStash is unavailable, the Go API prepares the preview directly.",
   "help.project.reviewText":
-    "Guests can read the evidence. After checking admin access, Go commits the triage decision and its audit record in one transaction.",
+    "Guests can inspect the evidence. When an admin submits a decision, the Go API verifies their permissions and writes the new status and audit entry in one PostgreSQL transaction.",
   "help.project.workbench": "Workbench",
   "help.project.sources": "Bundled SQL",
   "help.project.go": "Access & triage",
@@ -1067,24 +1081,29 @@ const en: MessageMap = {
   "help.project.run": "Import",
   "help.project.jobs": "Jobs",
   "help.project.highlights": "Design highlights",
-  "help.project.matches": "Matches need a verdict",
+  "help.project.matches": "A verdict for each component",
   "help.project.matchBody":
-    "Matching CPE prefixes across 1,000 CVEs and 398 components in the bundled sample produces 3,576 candidate links. Admins confirm or reject each in Impact.",
-  "help.project.preview": "Refresh data, keep decisions",
+    "Argus compared the 1,000 advisories and 398 components in its bundled data and found 3,576 vulnerability–component pairs to review. Of those vulnerabilities, 295 matched more than one component.",
+  "help.project.preview": "Merge the exact data an admin reviewed",
   "help.project.previewBody":
-    "Preview and merge use the same staged records. The merge updates source fields by CVE ID and PURL, preserving triage status and review decisions.",
-  "help.project.missing": "Records missing from the source stay on file with their history and a missing-source flag.",
-  "help.project.audit": "One batch, individual histories",
+    "Argus identifies each source version with a checksum of both SQL files. The importer saves the parsed records in a staging table. After the admin reviews the preview, Argus uses the import job ID to merge those same records.",
+  "help.project.missing":
+    "Argus uses PostgreSQL UPSERT to refresh advisories by CVE ID and components by PURL. It keeps triage decisions and component verdicts. When a source omits a record, Argus flags it as missing and keeps its history.",
+  "help.project.audit": "One batch, a history for each CVE",
   "help.project.auditBody":
-    "A bulk decision creates a batch record and a status event for every matching CVE. The transaction rolls back if any write fails.",
-  "help.project.history": "Each CVE’s History records the reviewer, timestamp and new status.",
+    "When an admin changes several statuses, the Go API locks the selected CVEs. PostgreSQL commits the new statuses, one batch entry and an audit entry for each CVE in one transaction. If any write fails, PostgreSQL rolls back the entire batch.",
+  "help.project.history":
+    "Notifications show the latest 100 actions across the site. In History, Argus filters the audit log by CVE before returning the latest 30 actions. Users can see who set each status and when, independently of activity on other CVEs.",
   "help.project.walkthrough": "In the workbench",
   "help.project.walkthroughBody":
-    "Overview shows source samples, Components lists package versions, and Triage shows matches in Impact and decisions in History.",
+    "Check source samples in Overview and package versions in Components. Open a CVE in Triage to review component verdicts in Impact and look up past decisions in History.",
+  "help.project.decisionLink": "Original Argus design decisions",
+  "help.project.importLink": "PostgreSQL UPSERT",
+  "help.project.auditLink": "Martin Fowler on Audit Log",
   "help.project.scope":
-    "Each CVE and package URL (PURL) pair has its own verdict, separate from the triage status of the CVE.",
+    "In Impact, an admin confirms or rules out the effect of a vulnerability on each component. Argus saves the verdict for each CVE ID and package URL (PURL) pair. Changing the overall status of a CVE leaves those verdicts intact.",
   "help.project.mapAlt":
-    "The browser calls the Go API on Vercel. Go verifies sessions with Supabase Auth and saves triage and audit records to Postgres. The importer stages embedded SQL for merging. Redis caching and QStash dispatch are optional. Demo data lives in memory.",
+    "The browser calls the Go API on Vercel. The Go API verifies users with Supabase Auth and saves triage and audit records in Postgres. The importer parses, stages and merges the bundled SQL data. Argus can use Redis to cache reads and QStash to dispatch import jobs. Demo mode stores data in memory.",
   "help.title": "Help & docs",
   "help.description": "Complete triage, component review, and import verification with fewer steps.",
   "help.shortcuts": "Shortcuts",

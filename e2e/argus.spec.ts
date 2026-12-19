@@ -430,7 +430,11 @@ test("project guide opens for Guest and keeps Triage search and pagination", asy
     await expect(architecture.getByRole("button", { pressed: true })).toHaveCount(1);
     await expect(architecture.locator("figcaption")).toContainText(caption);
   }
-  await expect(project.getByRole("heading", { name: "更新来源，保留人工判断" })).toBeVisible();
+  await expect(project.getByRole("heading", { name: "只合并管理员预览过的来源版本" })).toBeVisible();
+  await expect(project.getByText(/295 条漏洞各自匹配了多个组件/)).toBeVisible();
+  await expect(project.getByRole("link", { name: /初版设计决策/ })).toHaveAttribute("href", /\/docs\/decisions\.md$/);
+  await expect(project.getByRole("link", { name: /PostgreSQL/ })).toHaveAttribute("href", /sql-insert\.html/);
+  await expect(project.getByRole("link", { name: /Martin Fowler/ })).toHaveAttribute("href", /AuditLog\.html$/);
   await project.close();
   await expect(trigger).toBeFocused();
 

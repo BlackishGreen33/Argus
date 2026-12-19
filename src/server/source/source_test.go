@@ -14,9 +14,16 @@ func TestBundledSourceAndSQLStrings(t *testing.T) {
 	if len(data.Components) != 398 || len(data.CVEs) != 1000 || data.Checksum != checksum {
 		t.Fatalf("bundled source counts/checksum = %d/%d/%s", len(data.Components), len(data.CVEs), data.Checksum)
 	}
-	candidates := 0
+	candidates, multiComponentCVEs := 0, 0
 	for _, cve := range data.CVEs {
-		candidates += len(Match(cve, data.Components))
+		count := len(Match(cve, data.Components))
+		candidates += count
+		if count > 1 {
+			multiComponentCVEs++
+		}
+	}
+	if multiComponentCVEs != 295 {
+		t.Fatalf("CVEs with multiple candidate components = %d, want 295", multiComponentCVEs)
 	}
 	if candidates != 3576 || data.CVEs[0].CVEID != "CVE-2026-9999" || data.Components[0].PURL != "pkg:7-zip/7-zip" {
 		t.Fatalf("candidate count or source row order changed, got %d candidates", candidates)
