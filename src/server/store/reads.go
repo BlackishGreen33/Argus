@@ -245,7 +245,7 @@ func readCVEWithHistory(ctx context.Context, db queryer, cveID string, limit int
 	if err := loadCandidates(ctx, db, []string{record.ID}, map[string]*CVE{record.ID: record}); err != nil {
 		return nil, err
 	}
-	record.History, err = queryAuditEvents(ctx, db, &record.ID, limit)
+	record.History, err = queryAuditEvents(ctx, db, record, limit)
 	return record, err
 }
 
@@ -373,11 +373,18 @@ func (s *Store) ListAuditEvents(ctx context.Context) ([]AuditEvent, error) {
 	return append([]AuditEvent{}, s.demo.Audit[:min(100, len(s.demo.Audit))]...), nil
 }
 
-func queryAuditEvents(ctx context.Context, db queryer, cveID *string, limit int) ([]AuditEvent, error) {
+func queryAuditEvents(ctx context.Context, db queryer, cve *CVE, limit int) ([]AuditEvent, error) {
+	var recordID, publicID *string
+	if cve != nil {
+		recordID, publicID = &cve.ID, &cve.CVEID
+	}
+	// Retained audit entries can lose the relation when a source CVE is removed.
 	rows, err := db.Query(ctx, `SELECT id, action, "actorEmail", "targetType", "targetId", "cveId",
 		"componentPurl", metadata, "createdAt" FROM "AuditEvent"
-		WHERE ($1::text IS NULL OR "cveId" = $1)
-		ORDER BY "createdAt" DESC LIMIT NULLIF($2::int, 0)`, cveID, limit)
+		WHERE $1::text IS NULL OR "cveId" = $1
+		   OR ("cveId" IS NULL AND "targetType" = 'CVE' AND "targetId" = $2
+		       AND action IN ('STATUS_CHANGED', 'CVE_UPDATED'))
+		ORDER BY "createdAt" DESC LIMIT NULLIF($3::int, 0)`, recordID, publicID, limit)
 	if err != nil {
 		return nil, err
 	}
