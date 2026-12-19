@@ -1,7 +1,16 @@
 "use client";
 
 import { Accordion } from "@animate-ui/react/primitives/radix-ui";
-import { ArrowRight, BookOpen, Check, ChevronDown, LoaderCircle, RefreshCw, TriangleAlert } from "lucide-react";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  BookOpen,
+  Check,
+  ChevronDown,
+  LoaderCircle,
+  RefreshCw,
+  TriangleAlert,
+} from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 
@@ -21,7 +30,6 @@ interface OverviewPageProps {
   onLogin: () => void;
   onToast: (message: string) => void;
   onRefresh: () => Promise<void>;
-  onProjectGuide: React.MouseEventHandler<HTMLButtonElement>;
 }
 
 export const OverviewPage: React.FC<OverviewPageProps> = ({
@@ -32,7 +40,6 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
   onLogin,
   onToast,
   onRefresh,
-  onProjectGuide,
 }) => {
   const { locale, t } = useI18n();
   const [job, setJob] = useState<ImportJob | null>(data?.latestImport ?? null);
@@ -172,8 +179,11 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
         <div>
           <div className="overview-title-row">
             <h1 className="display-title">{t("page.overview.title")}</h1>
-            <Button variant="outline" size="sm" aria-haspopup="dialog" onClick={onProjectGuide}>
-              <BookOpen size={16} aria-hidden="true" /> {t("help.project.title")}
+            <Button variant="outline" size="sm" asChild>
+              <a href="/project-guide" target="_blank" rel="noreferrer" aria-label={t("help.project.open")}>
+                <BookOpen size={16} aria-hidden="true" /> {t("help.project.title")}
+                <ArrowUpRight size={13} aria-hidden="true" />
+              </a>
             </Button>
           </div>
           <p>{t("page.overview.subtitle")}</p>

@@ -374,7 +374,7 @@ test("component deletion asks for confirmation before changing data", async ({ p
   await expect(editor).toBeVisible();
 });
 
-test("project guide restores Guest focus and keeps Triage search and pagination", async ({ page }) => {
+test("project guide opens for Guest and keeps Triage search and pagination", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Triage", exact: true })).toBeVisible();
@@ -397,16 +397,26 @@ test("project guide restores Guest focus and keeps Triage search and pagination"
   });
 
   await page.getByRole("button", { name: "Overview", exact: true }).click();
-  const trigger = page.getByRole("button", { name: "项目说明", exact: true });
+  const trigger = page.getByRole("link", { name: /项目说明/ });
+  const opened = page.waitForEvent("popup");
   await trigger.press("Enter");
-  const project = page.getByRole("dialog", { name: "项目说明", exact: true });
-  await expect(project.getByRole("heading", { name: "架构", exact: true })).toBeVisible();
-  await expect(project).toContainText("Next.js route.go → Go API");
-  await expect(project).toContainText("先预览，再合并");
-  await expect(project).toContainText("History");
-  await expect(project.getByRole("button", { name: "关闭", exact: true })).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(project).toHaveCount(0);
+  const project = await opened;
+  await project.setViewportSize({ width: 1440, height: 1000 });
+  await expect(project).toHaveURL(/\/project-guide$/);
+  await expect(project.getByRole("heading", { name: "项目说明", exact: true })).toBeVisible();
+  const architecture = project.getByRole("figure", { name: "架构", exact: true });
+  for (const service of [
+    "Vercel Web",
+    "Supabase Auth",
+    "Supabase Postgres",
+    "Upstash Redis",
+    "Upstash QStash",
+    "Demo",
+  ]) {
+    await expect(architecture.getByText(service, { exact: true })).toBeVisible();
+  }
+  await expect(project.getByText("先预览，再合并", { exact: true })).toBeVisible();
+  await project.close();
   await expect(trigger).toBeFocused();
 
   const helpTrigger = page.getByRole("button", { name: "帮助", exact: true });
@@ -426,7 +436,7 @@ test("project guide restores Guest focus and keeps Triage search and pagination"
   expect(writes).toEqual([]);
 });
 
-test("Admin can read and close the mobile project guide in each theme with reduced motion", async ({ page }) => {
+test("Admin can open the mobile project guide in each theme with reduced motion", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
@@ -441,11 +451,11 @@ test("Admin can read and close the mobile project guide in each theme with reduc
     }
   });
 
-  for (const { theme, width, locale, label, closeLabel } of [
-    { theme: "terracotta", width: 390, locale: "zh-CN", label: "项目说明", closeLabel: "关闭" },
-    { theme: "olive", width: 320, locale: "zh-TW", label: "專案說明", closeLabel: "關閉" },
-    { theme: "graphite", width: 390, locale: "en", label: "Project guide", closeLabel: "Close" },
-    { theme: "graphite", width: 768, locale: "en", label: "Project guide", closeLabel: "Close" },
+  for (const { theme, width, locale, label } of [
+    { theme: "terracotta", width: 390, locale: "zh-CN", label: "项目说明" },
+    { theme: "olive", width: 320, locale: "zh-TW", label: "專案說明" },
+    { theme: "graphite", width: 390, locale: "en", label: "Project guide" },
+    { theme: "graphite", width: 768, locale: "en", label: "Project guide" },
   ]) {
     await page.setViewportSize({ width, height: 844 });
     await page.evaluate(
@@ -466,26 +476,18 @@ test("Admin can read and close the mobile project guide in each theme with reduc
     await navigation.click();
     await page.getByRole("button", { name: "Overview", exact: true }).click();
     await navigation.click();
-    const trigger = page.getByRole("button", { name: label, exact: true });
+    const trigger = page.getByRole("link", { name: new RegExp(label) });
+    const opened = page.waitForEvent("popup");
     await trigger.click();
-    const project = page.getByRole("dialog", { name: label, exact: true });
-    await expect(project).toContainText("Supabase Postgres");
-    await expect(project.getByText("Next.js route.go → Go API", { exact: true })).toBeVisible();
-    await expect
-      .poll(() =>
-        project.evaluate(
-          (node) => node.scrollWidth <= node.clientWidth && node.getBoundingClientRect().right <= innerWidth,
-        ),
-      )
-      .toBe(true);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-    const close = project.getByRole("button", { name: closeLabel, exact: true });
-    const target = (await close.boundingBox())!;
-    expect(target.width).toBeGreaterThanOrEqual(44);
-    expect(target.height).toBeGreaterThanOrEqual(44);
-    await close.click();
-    await expect(project).toHaveCount(0);
-    await expect(trigger).toBeFocused();
+    const project = await opened;
+    await project.setViewportSize({ width, height: 844 });
+    await expect(project.getByRole("heading", { name: label, exact: true })).toBeVisible();
+    await expect(project.getByText("Supabase Postgres", { exact: true })).toBeVisible();
+    await expect(project.locator("html")).toHaveAttribute("data-theme", theme);
+    await expect(project.locator("html")).toHaveAttribute("lang", locale);
+    expect(await project.locator("html").evaluate((node) => node.scrollWidth)).toBe(width);
+    await project.close();
+    await expect(page).toHaveURL(/\/$/);
   }
   expect(writes).toEqual([]);
 });

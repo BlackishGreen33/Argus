@@ -3658,47 +3658,6 @@ kbd {
   gap: var(--ui-space-2);
 }
 
-.project-flow {
-  display: grid;
-  gap: var(--ui-space-4);
-  margin: var(--ui-space-3) 0 var(--ui-space-2);
-  padding: 0;
-  list-style: none;
-}
-.project-flow li {
-  position: relative;
-  display: grid;
-  gap: var(--ui-space-1);
-  padding: var(--ui-space-2) var(--ui-space-3);
-  border: var(--ui-border-width) solid var(--app-line);
-  border-radius: var(--ui-radius-control);
-  background: var(--app-surface-alt);
-}
-.project-flow-arrow {
-  position: absolute;
-  top: calc(-1 * var(--ui-space-4));
-  inset-inline-start: var(--ui-space-3);
-  color: var(--accent-deep);
-}
-.project-flow span,
-.project-highlights dd,
-.project-guide p {
-  color: var(--app-ink-soft);
-  font-size: var(--ui-font-body);
-  overflow-wrap: anywhere;
-}
-.project-highlights {
-  display: grid;
-  gap: var(--ui-space-3);
-  margin: var(--ui-space-2) 0 0;
-}
-.project-highlights dt {
-  font-weight: var(--ui-weight-semibold);
-}
-.project-highlights dd {
-  margin: var(--ui-space-1) 0 0;
-}
-
 .argus-drawer-sheet[data-slot="sheet-content"] {
   gap: 0;
   padding: var(--ui-space-0);
