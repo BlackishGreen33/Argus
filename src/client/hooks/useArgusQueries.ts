@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useQuery } from "@tanstack/react-query";
 
 import { request } from "@/client/http";
 import type { ComponentRecord, CveRecord, OverviewData } from "@/types/domain";
@@ -18,10 +18,19 @@ export const argusQueryKeys = {
     status: string;
     ecosystem: string;
   }) => ["argus", "cves", params] as const,
+  cve: (cveId: string) => ["argus", "cve", cveId] as const,
   components: () => ["argus", "components"] as const,
   overview: () => ["argus", "overview"] as const,
   user: () => ["argus", "user"] as const,
 };
+
+export function cveDetailOptions(cveId: string) {
+  return queryOptions({
+    queryKey: argusQueryKeys.cve(cveId),
+    queryFn: ({ signal }) => request<{ data: CveRecord }>(`/api/cves/${encodeURIComponent(cveId)}`, { signal }),
+    staleTime: 10_000,
+  });
+}
 
 export function useArgusQueries(params: {
   query: string;

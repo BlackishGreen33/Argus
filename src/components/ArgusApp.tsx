@@ -1,6 +1,6 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Boxes,
   ChartNoAxesCombined,
@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
-import { argusQueryKeys, useArgusQueries } from "@/client/hooks/useArgusQueries";
+import { argusQueryKeys, cveDetailOptions, useArgusQueries } from "@/client/hooks/useArgusQueries";
 import { useKeyboardShortcuts } from "@/client/hooks/useKeyboardShortcuts";
 import { useToast } from "@/client/hooks/useToast";
 import { request } from "@/client/http";
@@ -69,6 +69,11 @@ export const ArgusApp: React.FC<ArgusAppProps> = () => {
     ecosystem: ui.ecosystemFilter,
   });
   const cves = useMemo(() => queries.cves.data?.data ?? [], [queries.cves.data]);
+  const selectedDetail = useQuery({
+    ...cveDetailOptions(ui.selected?.cveId ?? ""),
+    enabled: !!ui.selected && (ui.drawerOpen || ui.editorOpen),
+  });
+  const selected = selectedDetail.data?.data ?? ui.selected;
   const components = queries.components.data?.data ?? [];
   const overviewData = queries.overview.data?.data ?? null;
   const cveTotal = queries.cves.data?.meta?.total ?? cves.length;
@@ -92,6 +97,7 @@ export const ArgusApp: React.FC<ArgusAppProps> = () => {
   const loadData = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["argus", "cves"] }),
+      queryClient.invalidateQueries({ queryKey: ["argus", "cve"] }),
       queryClient.invalidateQueries({ queryKey: argusQueryKeys.components() }),
       queryClient.invalidateQueries({ queryKey: argusQueryKeys.overview() }),
     ]);
@@ -102,14 +108,6 @@ export const ArgusApp: React.FC<ArgusAppProps> = () => {
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ui.setDebouncedTriageQuery, ui.triageQuery]);
-
-  useEffect(() => {
-    const current = ui.selected;
-    if (!current) return;
-    const refreshed = cves.find((item) => item.cveId === current.cveId);
-    if (refreshed && refreshed !== current) ui.setSelected(refreshed);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cves, ui.selected, ui.setSelected]);
 
   useEffect(() => {
     if (!effectiveIsAdmin && ui.selectedIds.length) ui.setSelectedIds([]);
@@ -175,6 +173,7 @@ export const ArgusApp: React.FC<ArgusAppProps> = () => {
 
   const updateLocalCve = (next: CveRecord) => {
     ui.setSelected(next);
+    queryClient.setQueryData(argusQueryKeys.cve(next.cveId), { data: next });
     void loadData();
   };
 
@@ -300,7 +299,7 @@ export const ArgusApp: React.FC<ArgusAppProps> = () => {
         onClick: async () => {
           if (result.type === "CVE") {
             try {
-              const response = await request<{ data: CveRecord }>(`/api/cves/${encodeURIComponent(result.target)}`);
+              const response = await queryClient.fetchQuery(cveDetailOptions(result.target));
               openCve(response.data);
             } catch {
               ui.setPage("triage");
@@ -314,7 +313,7 @@ export const ArgusApp: React.FC<ArgusAppProps> = () => {
         },
       })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ui.globalResults, openCve, ui.setCommandOpen, ui.setComponentQuery, ui.setPage, ui.setTriageQuery],
+    [queryClient, ui.globalResults, openCve, ui.setCommandOpen, ui.setComponentQuery, ui.setPage, ui.setTriageQuery],
   );
 
   return (
@@ -612,10 +611,12 @@ export const ArgusApp: React.FC<ArgusAppProps> = () => {
         </div>
       </main>
 
-      {ui.selected && (
+      {selected && (
         <CveDrawer
           open={ui.drawerOpen}
-          cve={ui.selected}
+          cve={selected}
+          historyPending={selectedDetail.isPending}
+          historyError={selectedDetail.isError}
           tab={ui.drawerTab}
           setTab={ui.setDrawerTab}
           isAdmin={effectiveIsAdmin}
@@ -631,9 +632,9 @@ export const ArgusApp: React.FC<ArgusAppProps> = () => {
           }}
         />
       )}
-      {ui.editorOpen && ui.selected && (
+      {ui.editorOpen && selected && (
         <CveEditor
-          cve={ui.selected}
+          cve={selected}
           onClose={() => ui.setEditorOpen(false)}
           onSaved={(next) => {
             updateLocalCve(next);

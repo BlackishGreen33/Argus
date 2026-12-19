@@ -58,6 +58,49 @@ test("official tabs and sheets retain keyboard, focus and mobile width", async (
   }
 });
 
+test("opening a CVE from Triage reads its audit history from the detail API", async ({ page }) => {
+  const cveId = "CVE-2026-9999";
+  const detailPath = `**/api/cves/${cveId}`;
+  let releaseDetail = () => {};
+  const detailResponse = new Promise<void>((resolve) => {
+    releaseDetail = resolve;
+  });
+  await page.route("**/api/cves?**", async (route) => {
+    const response = await route.fetch();
+    const body: { data: { history: unknown[] }[] } = await response.json();
+    for (const record of body.data) record.history = [];
+    await route.fulfill({ response, json: body });
+  });
+  await page.route(detailPath, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.data.history = [
+      {
+        id: "recorded-status-change",
+        action: "STATUS_CHANGED",
+        actorEmail: "status-reviewer@example.test",
+        createdAt: "2026-01-01T00:00:00Z",
+        metadata: { status: "CONFIRMED" },
+      },
+    ];
+    await detailResponse;
+    await route.fulfill({ response, json: body });
+  });
+
+  await page.goto("/");
+  try {
+    await page.getByRole("row", { name: /查看 CVE-2026-9999/ }).click();
+    await page.getByRole("tab", { name: "History", exact: true }).click();
+    const history = page.getByRole("tabpanel", { name: "History", exact: true });
+    await expect(history.getByRole("status")).toHaveText("正在加载漏洞…");
+    releaseDetail();
+    await expect(history.getByText("status-reviewer@example.test")).toBeVisible();
+    await expect(history.getByText("暂无状态历史")).toHaveCount(0);
+  } finally {
+    releaseDetail();
+  }
+});
+
 test("Cult copy feedback reports clipboard success and failure", async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "clipboard", {

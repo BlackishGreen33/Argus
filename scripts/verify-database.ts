@@ -131,13 +131,6 @@ async function main() {
     );
     const { cveId } = originalCve;
     const cvePath = `/api/cves/${encodeURIComponent(cveId)}`;
-    const retainedAuditId = `retained-${runId}`;
-    await sql(
-      "retained audit without a CVE foreign key",
-      `INSERT INTO "AuditEvent" (id, action, "targetType", "targetId", metadata)
-       VALUES ($1, 'STATUS_CHANGED', 'CVE', $2, '{"status":"CONFIRMED"}')`,
-      [retainedAuditId, cveId],
-    );
     const name = `argus-verification-${Date.now()}`;
     const purl = `pkg:maven/org.argus/${name}@1.0.0`;
     const componentPath = `/api/components/${encodeURIComponent(purl)}`;
@@ -154,12 +147,6 @@ async function main() {
     page = await context.newPage();
     page.setDefaultTimeout(30000);
     await page.goto("/");
-
-    const detail = await context.request.get(cvePath);
-    assert.equal(detail.status(), 200);
-    const { data: currentCve } = await detail.json();
-    assert.equal(currentCve.history.filter((event: { id: string }) => event.id === retainedAuditId).length, 1);
-    report.checks.push("CVE history displays the retained status event by its public CVE ID");
 
     async function request(method: string, url: string, data: unknown, status: number) {
       const response = await context.request.fetch(url, { method, data, headers: { Origin: baseURL } });

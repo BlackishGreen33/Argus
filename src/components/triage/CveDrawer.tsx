@@ -20,6 +20,8 @@ import { severityLabelKeys, statusLabelKeys } from "@/utils/labels";
 interface CveDrawerProps {
   open: boolean;
   cve: CveRecord;
+  historyPending: boolean;
+  historyError: boolean;
   tab: DrawerTab;
   setTab: (tab: DrawerTab) => void;
   isAdmin: boolean;
@@ -40,6 +42,8 @@ interface DetailFieldProps {
 export const CveDrawer: React.FC<CveDrawerProps> = ({
   open,
   cve,
+  historyPending,
+  historyError,
   tab,
   setTab,
   isAdmin,
@@ -208,7 +212,9 @@ export const CveDrawer: React.FC<CveDrawerProps> = ({
                     </div>
                   ))
                 ) : (
-                  <div className="empty-state">{t("triage.noHistory")}</div>
+                  <div className="empty-state" role={historyError ? "alert" : "status"}>
+                    {t(historyError ? "triage.error" : historyPending ? "triage.loading" : "triage.noHistory")}
+                  </div>
                 )}
               </div>
             </TabsContent>
